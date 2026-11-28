@@ -158,14 +158,13 @@ examples/expected-output.txt    a reference run of demo.dart
 vectors/v1.json                 conformance vectors
 tools/gen_vectors.py            regenerates the vectors; CI requires a clean diff
 DEMO.md                         presenter's script: checklist, scenes, Q&A, limits
-sycore-backend/                 ⚠ legacy Django prototype (2026-05) — reference only
-sycore-sdk/                     ⚠ legacy SDK
 docs/                           design notes and the original decision log
 ```
 
-The `sycore-backend/` and `sycore-sdk/` trees are the May 2026 prototype. They
-predate the spec and do not implement it (no `wraps` table, no AAD). They are
-kept for the design history, not as a starting point.
+> **History.** The May 2026 Django + GraphQL prototype (`sycore-backend/`) and
+> its SDK (`sycore-sdk/`) predate the spec and do not implement it — no `wraps`
+> table, no AAD. They were removed from this repository on 2026-11-28 and kept
+> in the project archive as design history, not as a starting point.
 
 ---
 
@@ -193,4 +192,11 @@ cd examples && dart run client_demo.dart
 
 ## License
 
-Apache-2.0 — see [`LICENSE`](LICENSE).
+**Apache-2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+The license covers the code, the specification, and the conformance vectors.
+Section 6 does **not** grant rights to the SyCore name or logo: forks are
+welcome, but a modified distribution must use a different name. See
+[`TRADEMARK.md`](TRADEMARK.md).
+
+Contributions are accepted under the terms of [`CLA.md`](CLA.md).

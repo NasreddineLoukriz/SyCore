@@ -1,40 +1,58 @@
-sycore-env-linux/
-sycore-env/__pycache__/
-*.pyc
+# ── secrets — never commit ────────────────────────────────────────────
 .env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+keystore.properties
+service-account*.json
 
-# Python / Django
+# ── Python ────────────────────────────────────────────────────────────
 __pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+venv-*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 db.sqlite3
+db.sqlite3-journal
 media/
 static/
-
-# Graphify / Custom Cache
+staticfiles/
 graphify-out/
 
-# Dart / Flutter SDK
-sycore-sdk/dart_sycore_sdk/.dart_tool/
-sycore-sdk/dart_sycore_sdk/build/
-sycore-sdk/dart_sycore_sdk/.pub-cache/
-sycore-sdk/dart_sycore_sdk/pubspec.lock
-sycore-sdk/dart_sycore_sdk/.packages
-
-# VS Code / IDE
-.vscode/
-.idea/
-
-# Dart / Flutter (v1 prototype)
+# ── Dart / Flutter ────────────────────────────────────────────────────
 .dart_tool/
 .packages
 build/
 packages/*/pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
 
-# v1 server (FastAPI + SQLite)
+# ── v1 server (FastAPI + SQLite) ──────────────────────────────────────
 server/.venv/
 server/sycore.db
 server/sycore.db-wal
 server/sycore.db-shm
 server/.pytest_cache/
 
-# local vaults used by the demo (never commit key material)
+# ── local vaults used by the demo (never commit key material) ─────────
 .sycore/
+
+# ── on-device models (large binaries) ─────────────────────────────────
+*.litertlm
+*.tflite
+*.onnx
+*.gguf
+
+# ── OS ────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log

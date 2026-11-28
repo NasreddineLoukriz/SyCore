@@ -1,0 +1,8 @@
+SyCore
+Copyright 2026 Nasreddine Loukriz
+
+This product includes software developed by Nasreddine Loukriz
+(https://github.com/NasreddineLoukriz/SyCore).
+
+The SyCore wire format specification (spec/SPEC.md) and its conformance
+vectors (vectors/v1.json) are the normative reference for implementations.
