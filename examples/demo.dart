@@ -79,9 +79,12 @@ Future<void> main(List<String> args) async {
 
   // ── identities ────────────────────────────────────────────────
   act(1, 'الهويات', 'Identities — one X25519 key + one Ed25519 key per user');
-  final ali = await Identity.create('usr_ali', seed: utf8b('ali-demo-seed'));
-  final sara = await Identity.create('usr_sara', seed: utf8b('sara-demo-seed'));
-  final mona = await Identity.create('usr_mona', seed: utf8b('mona-demo-seed'));
+  final ali = await Identity.create('usr_ali',
+      seed: await seedFromLabel('ali-demo-seed'));
+  final sara = await Identity.create('usr_sara',
+      seed: await seedFromLabel('sara-demo-seed'));
+  final mona = await Identity.create('usr_mona',
+      seed: await seedFromLabel('mona-demo-seed'));
   final directory = IdentityDirectory();
   for (final who in [ali, sara, mona]) {
     await directory.register(who);
@@ -324,8 +327,8 @@ Future<void> main(List<String> args) async {
       'tampered content → verify: ${await verifyPublic(envelope: post, content: tampered, directory: directory)}'));
 
   // the trap: verifying with a key shipped in the payload
-  final attacker =
-      await Identity.create('usr_attacker', seed: utf8b('attacker-seed'));
+  final attacker = await Identity.create('usr_attacker',
+      seed: await seedFromLabel('attacker-seed'));
   final forged = await publishPublic(
     projectId: 'prj_home',
     domain: 'blog',
@@ -336,7 +339,7 @@ Future<void> main(List<String> args) async {
         'I am Ali, your account was compromised')),
   );
   final forgedContent = unb64u(forged.ciphertext);
-  final selfCheck = await verifyWithPayloadKey(
+  final selfCheck = await insecureVerifyWithPayloadKey(
     envelope: forged,
     content: forgedContent,
     attackerPublicKey: await attacker.signingPublic(),

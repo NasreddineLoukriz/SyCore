@@ -31,11 +31,13 @@ device ◀──open with a wrapped key──────────┘
 |---|---|
 | **Wire format v1** — [`spec/SPEC.md`](spec/SPEC.md) | ✅ normative |
 | **Conformance vectors** — [`vectors/v1.json`](vectors/v1.json) | ✅ generated, CI-verified |
-| **Blind server** — [`server/`](server) | ✅ FastAPI + SQLite, 14 tests, **zero crypto** |
-| **Dart SDK** — [`packages/sycore_client`](packages/sycore_client) | ✅ `vault`, `hosn`, `samam`, `jahr`, `operator` + 8 tests |
+| **Blind server** — [`server/`](server) | ✅ FastAPI + SQLite, 17 tests, **zero crypto** |
+| **Dart SDK** — [`packages/sycore_client`](packages/sycore_client) | ✅ `vault`, `hosn`, `samam`, `jahr`, `operator` + 12 tests |
 | **Flutter app** — [`apps/sycore_app`](apps/sycore_app) | ✅ Linux desktop, five screens, live server |
-| **Crypto core** — [`packages/sycore_core`](packages/sycore_core) | ✅ 14 conformance tests |
+| **Crypto core** — [`packages/sycore_core`](packages/sycore_core) | ✅ 29 tests (conformance + security regressions) |
 | **Walkthroughs** — [`examples/`](examples) | ✅ `client_demo.dart` (server) · `demo.dart` (offline) |
+| **API guide** — [`docs/API.md`](docs/API.md) | ✅ core, SDK and HTTP usage |
+| **Security audit** — [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) | ✅ findings, fixes, residual risks |
 | **Presenter's script** — [`DEMO.md`](DEMO.md) | ✅ pre-flight, scene by scene, Q&A |
 
 Current tag: **`v0.1.0-alpha.1`**. See [`CHANGELOG.md`](CHANGELOG.md) for the
@@ -79,10 +81,37 @@ To verify conformance and the offline proof:
 
 ```bash
 cd examples && dart run demo.dart          # 8 scenes, no server, no network
-cd packages/sycore_core && dart test       # 14 tests, ~6 s
-cd packages/sycore_client && dart test     # 8 tests, in-memory server
-cd server && ./.venv/bin/python -m pytest  # 14 tests, includes the zero-crypto scan
+cd packages/sycore_core && dart test       # 29 tests, ~7 s
+cd packages/sycore_client && dart test     # 12 tests, in-memory server
+cd server && ./.venv/bin/python -m pytest  # 17 tests, includes the zero-crypto scan
 ```
+
+---
+
+## Use the API
+
+The SDK hides the envelope; the core exposes it. A complete HOSN round trip:
+
+```dart
+import 'package:sycore_client/sycore_client.dart';
+
+final ali  = SyCore(server: Uri.parse('http://127.0.0.1:8787'));
+final sara = SyCore(server: Uri.parse('http://127.0.0.1:8787'));
+
+await ali.register(userId: 'usr_ali',  password: 'pass-one');
+await sara.register(userId: 'usr_sara', password: 'pass-two');
+
+final env = await ali.hosn.send(
+  to: 'usr_sara', project: 'prj', domain: 'health',
+  text: 'Surgery: 15 January, 8:30',
+);
+
+print(await sara.hosn.open(env.id));   // Surgery: 15 January, 8:30
+```
+
+Every public type, error code, HTTP route and recipe is documented in
+[`docs/API.md`](docs/API.md). The security findings behind the current hardening
+are in [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md).
 
 ---
 
@@ -165,10 +194,12 @@ server/                         blind FastAPI server (6 endpoints, SQLite, no cr
   sycore_server/store.py        schema, policy, authorization — the whole server
   sycore_server/main.py         the six routes
 server/tests/test_api.py        the contract + a scan proving zero crypto
-packages/sycore_core/           crypto, envelope, vault, group, jahr (14 tests)
-packages/sycore_client/         the SDK: vault, hosn, samam, jahr, operator (8 tests)
+packages/sycore_core/           crypto, envelope, vault, group, jahr (29 tests)
+packages/sycore_client/         the SDK: vault, hosn, samam, jahr, operator (12 tests)
 apps/sycore_app/                the Flutter desktop app (five screens, en/ar)
 docs/img/                       the two screenshots above
+docs/API.md                     core, SDK and HTTP usage guide
+docs/SECURITY_AUDIT.md          findings, fixes and residual risks
 examples/client_demo.dart       SDK walkthrough against the live server
 examples/demo.dart              the offline 8-scene proof (no server at all)
 examples/expected-output.txt    a reference run of demo.dart

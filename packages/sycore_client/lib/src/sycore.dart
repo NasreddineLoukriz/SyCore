@@ -200,9 +200,7 @@ class SyCore {
       vk: vaultKey,
     );
 
-    await _publishIdentity(identity);
-
-    _account = Account(
+    final account = Account(
       userId: userId,
       deviceId: deviceId,
       identity: identity,
@@ -211,8 +209,25 @@ class SyCore {
       seed: seed,
       fingerprint: await identity.fingerprint(),
     );
-    await _saveDevice(_account!);
-    return _account!;
+
+    // Save the local envelope *before* publishing. If the network fails after
+    // the server committed the identity, the local vault still lets the user
+    // call login() to finish; the opposite order can strand a user whose keys
+    // the server accepted but whose device never wrote them down.
+    await _saveDevice(account);
+    try {
+      await _publishIdentity(identity);
+    } on SycoreException {
+      rethrow;
+    } on SycoreApiException catch (e) {
+      throw SycoreException(
+        'registration_incomplete',
+        'local vault saved; call login() to retry (${e.code})',
+      );
+    }
+
+    _account = account;
+    return account;
   }
 
   /// Unlock this device's envelope and recover the identity.
@@ -231,7 +246,21 @@ class SyCore {
       );
     }
 
-    final vault = _vaultFrom(record);
+    core.Vault vault;
+    try {
+      vault = _vaultFrom(record);
+    } catch (_) {
+      throw const SycoreException(
+        'invalid_vault',
+        'the stored envelope is malformed',
+      );
+    }
+    if (vault.deviceId != deviceId) {
+      throw const SycoreException(
+        'invalid_vault',
+        'the stored envelope belongs to another device',
+      );
+    }
     final Uint8List vaultKey;
     try {
       vaultKey = await vault.unlock(password);
@@ -341,7 +370,10 @@ class SyCore {
   late final JahrFeature jahr = JahrFeature._(this);
   late final OperatorFeature operator = OperatorFeature._(this);
 
-  void close() => _api.close();
+  void close() {
+    _account = null;
+    _api.close();
+  }
 
   // ── internals ─────────────────────────────────────────────────
 
@@ -407,6 +439,44 @@ class SyCore {
   Future<core.Recipient> _recipient(String userId) async {
     final j = await _api.getJson('/v1/identities/$userId');
     return core.Recipient(userId, core.unb64u(j['dh_pub'] as String));
+  }
+
+  /// Check that the `epk` in the envelope is really the owner's directory key.
+  ///
+  /// The wrap already binds the *content* to the owner id through AAD; this
+  /// extra check binds the claimed sender to the key the directory publishes,
+  /// so a writer cannot claim another person's id with a freshly generated
+  /// X25519 key. The directory itself is TOFU in this alpha, so this catches a
+  /// dishonest peer, not a dishonest server.
+  Future<void> _verifySender(core.Envelope env, String me) async {
+    _checkId('ownerId', env.ownerId);
+    core.WrappedKey? wrap;
+    for (final w in env.wraps) {
+      if (w.kind == 'recipient' && w.to == me) {
+        wrap = w;
+        break;
+      }
+    }
+    if (wrap == null) {
+      throw const SycoreException('wrap_open_failed', 'no wrap for this user');
+    }
+
+    final Map<String, dynamic> key;
+    try {
+      key = await _api.getJson('/v1/identities/${env.ownerId}');
+    } on SycoreApiException catch (e) {
+      if (e.isNotFound) {
+        throw SycoreException('sender_unknown', env.ownerId);
+      }
+      rethrow;
+    }
+    final dhPub = key['dh_pub'];
+    if (dhPub is! String || dhPub != wrap.epk) {
+      throw SycoreException(
+        'sender_mismatch',
+        '${env.ownerId} does not own the key that wrapped this message',
+      );
+    }
   }
 
   Future<Uint8List> _openLocal(
@@ -490,7 +560,7 @@ class VaultFeature {
 
   final SyCore _s;
 
-  /// What the server stores for this device: one envelope, no key.
+  /// This device's vault envelope: salt, KDF parameters, wrapped VK.
   Map<String, Object> get envelope => _s._require().vault.toJson();
 
   /// Short fingerprint of the signing key — the thing a human compares.
@@ -575,6 +645,7 @@ class HosnFeature {
     if (env.ownerId == a.userId) {
       clear = await core.openAsOwner(env, a.vaultKey);
     } else {
+      await _s._verifySender(env, a.userId);
       clear = await core.openAsRecipient(env, a.identity);
     }
     return utf8.decode(clear);
@@ -802,7 +873,10 @@ class JahrFeature {
     return env;
   }
 
-  /// Read a public post without an account: no header, no identity.
+  /// Read a public post **without verifying its signature**.
+  ///
+  /// This is the anonymous wire view used by the demo and the UI. Application
+  /// code MUST use [readVerified] (or [verify]) before trusting the text.
   Future<String> read(String resourceId) async {
     final j = await _s._api.getJson('/v1/resources/$resourceId');
     return utf8.decode(core.unb64u(j['ciphertext'] as String));
@@ -826,10 +900,35 @@ class JahrFeature {
 
   /// Verify a post against the **directory**, never against a key carried in
   /// the payload. This is the whole defence (spec/SPEC.md §7).
-  Future<JahrCheck> verify(String resourceId) async {
+  Future<JahrCheck> verify(String resourceId) async =>
+      _verifyRow(await _s._api.getJson('/v1/resources/$resourceId'));
+
+  /// Read a public post and return its text only if the signature verifies.
+  ///
+  /// Throws `SycoreException('signature_invalid')` with the [JahrCheck.reason]
+  /// otherwise. This is the safe read path for applications.
+  Future<String> readVerified(String resourceId) async {
     final j = await _s._api.getJson('/v1/resources/$resourceId');
-    final env = core.Envelope.fromJson(j);
-    final content = core.unb64u(env.ciphertext);
+    final check = await _verifyRow(j);
+    if (!check.verified) {
+      throw SycoreException('signature_invalid', check.reason);
+    }
+    return utf8.decode(core.unb64u(j['ciphertext'] as String));
+  }
+
+  Future<JahrCheck> _verifyRow(Map<String, dynamic> j) async {
+    final claimed = j['owner_id'];
+    final signer = claimed is String ? claimed : '?';
+
+    core.Envelope env;
+    Uint8List content;
+    try {
+      env = core.Envelope.fromJson(j);
+      content = core.unb64u(env.ciphertext);
+    } catch (_) {
+      return JahrCheck(
+          verified: false, signer: signer, reason: 'bad_signature');
+    }
 
     if (env.signature == null) {
       return JahrCheck(
@@ -850,6 +949,10 @@ class JahrFeature {
             verified: false, signer: env.ownerId, reason: 'unknown_signer');
       }
       rethrow;
+    } catch (_) {
+      // A malformed directory entry is a failed verification, not a crash.
+      return JahrCheck(
+          verified: false, signer: env.ownerId, reason: 'bad_signature');
     }
 
     final ok = await core.verifyPublic(

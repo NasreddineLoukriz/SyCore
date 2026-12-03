@@ -30,8 +30,7 @@ class SycoreApiException implements Exception {
 
 /// Thin, explicit wrapper over the six routes.
 class Api {
-  Api(this.baseUrl, {http.Client? client})
-      : _client = client ?? http.Client();
+  Api(this.baseUrl, {http.Client? client}) : _client = client ?? http.Client();
 
   final Uri baseUrl;
   final http.Client _client;
@@ -81,7 +80,8 @@ class Api {
         : jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
       final error = body['error'];
-      final code = error is Map ? (error['code'] as String? ?? 'error') : 'error';
+      final code =
+          error is Map ? (error['code'] as String? ?? 'error') : 'error';
       throw SycoreApiException(res.statusCode, code);
     }
     return body;

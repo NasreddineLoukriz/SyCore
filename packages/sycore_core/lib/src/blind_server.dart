@@ -44,16 +44,31 @@ class BlindServer {
       throw const ServerException('data_poisoning_rejected');
     }
 
+    // The same shapes the real server enforces: no duplicate wrap slots, and
+    // an id stays in the project/domain that first claimed it.
+    final slots = <String>{};
+    for (final w in env.wraps) {
+      if (!slots.add('${w.to}|${w.kind}')) {
+        throw const ServerException('invalid_envelope');
+      }
+    }
+
     final previous = _resources[env.id];
     if (previous == null) {
       if (env.version != 1) throw const ServerException('version_conflict');
-    } else if (env.version != previous.version + 1) {
-      throw const ServerException('version_conflict');
+    } else {
+      if (previous.projectId != env.projectId ||
+          previous.domain != env.domain) {
+        throw const ServerException('id_conflict');
+      }
+      if (env.version != previous.version + 1) {
+        throw const ServerException('version_conflict');
+      }
     }
 
     _resources[env.id] = env;
-    storedChars = _resources.values
-        .fold(0, (sum, e) => sum + e.ciphertext.length);
+    storedChars =
+        _resources.values.fold(0, (sum, e) => sum + e.ciphertext.length);
     return env.id;
   }
 
@@ -79,10 +94,10 @@ class BlindServer {
   String? policyOf(String projectId, String domain) =>
       _policy['$projectId|$domain'];
 
-  List<Envelope> resourcesIn(String projectId, String domain) => _resources
-      .values
-      .where((e) => e.projectId == projectId && e.domain == domain)
-      .toList();
+  List<Envelope> resourcesIn(String projectId, String domain) =>
+      _resources.values
+          .where((e) => e.projectId == projectId && e.domain == domain)
+          .toList();
 
   /// Exactly what an operator (or an attacker with the database) can see.
   Map<String, Object?> wireView(String id) {

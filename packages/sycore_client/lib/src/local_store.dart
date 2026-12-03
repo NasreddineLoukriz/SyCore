@@ -34,7 +34,8 @@ class FileVaultStore implements VaultStore {
   final Directory _root;
   final String namespace;
 
-  File _file(String key) => File('${_root.path}/${Uri.encodeComponent(key)}.json');
+  File _file(String key) =>
+      File('${_root.path}/${Uri.encodeComponent(key)}.json');
 
   @override
   Future<Map<String, dynamic>?> read(String key) async {

@@ -17,7 +17,20 @@ class Vault {
     required this.nonce,
     required this.wrappedVk,
     this.params = const Argon2Params(),
-  });
+  }) {
+    checkId('deviceId', deviceId);
+    if (salt.isEmpty || salt.length > 64) {
+      throw ArgumentError.value(salt, 'salt', 'must be 1..64 bytes');
+    }
+    if (nonce.length != 12) {
+      throw ArgumentError.value(nonce, 'nonce', 'must be 12 bytes');
+    }
+    if (wrappedVk.length < 16) {
+      throw ArgumentError.value(
+          wrappedVk, 'wrappedVk', 'must include a 16-byte tag');
+    }
+    params.validate();
+  }
 
   final String deviceId;
   final Uint8List salt;

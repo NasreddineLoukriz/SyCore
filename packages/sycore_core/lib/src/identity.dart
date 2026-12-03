@@ -17,15 +17,25 @@ class Identity {
     String id, {
     required SimpleKeyPair dh,
     required SimpleKeyPair signing,
-  }) =>
-      Identity._(id, dh, signing);
+  }) {
+    checkId('id', id);
+    return Identity._(id, dh, signing);
+  }
 
   final String id;
   final SimpleKeyPair dh;
   final SimpleKeyPair signing;
 
   /// Deterministic when [seed] is given, random otherwise.
+  ///
+  /// A supplied seed MUST be 32 bytes. It is expanded with domain-separated
+  /// SHA-256 labels, so the same seed always yields the same X25519 and
+  /// Ed25519 key pairs.
   static Future<Identity> create(String id, {Uint8List? seed}) async {
+    checkId('id', id);
+    if (seed != null && seed.length != 32) {
+      throw ArgumentError.value(seed, 'seed', 'must be exactly 32 bytes');
+    }
     final base = seed ?? randomBytes(32);
     final dhSeed = await _label(base, ':dh');
     final signSeed = await _label(base, ':sign');
@@ -70,7 +80,17 @@ class IdentityDirectory {
   /// The bytes are *not* trusted because they came from the network; they are
   /// trusted because JAHR signs them (SPEC §7). This method exists so callers
   /// can pin a known key and never take one from the payload they verify.
+  ///
+  /// Both keys MUST be 32 bytes. A malformed directory entry is a refusal, not
+  /// a crash: [verifyPublic] catches the [ArgumentError] and returns `false`.
   void registerPublic(String id, Uint8List dhPub, Uint8List signingPub) {
+    checkId('id', id);
+    if (dhPub.length != 32) {
+      throw ArgumentError.value(dhPub, 'dhPub', 'must be 32 bytes');
+    }
+    if (signingPub.length != 32) {
+      throw ArgumentError.value(signingPub, 'signingPub', 'must be 32 bytes');
+    }
     _dh[id] = dhPub;
     _signing[id] = signingPub;
   }

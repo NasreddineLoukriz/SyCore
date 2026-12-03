@@ -421,4 +421,126 @@ void main() {
     final entries = await ali.operator.audit();
     expect(entries, isNotEmpty);
   });
+
+  test('a writer cannot claim a sender id with a different key', () async {
+    final env = await ali.hosn.send(
+      to: 'usr_sara',
+      project: 'prj',
+      domain: 'health',
+      text: 'trust me',
+    );
+
+    final eve = await core.Identity.create('usr_eve');
+    final row = fake.rows[env.id]!;
+    final wraps = (row['wraps'] as List).cast<Map<String, dynamic>>();
+    for (final w in wraps) {
+      if (w['to'] == 'usr_sara') {
+        w['epk'] = core.b64u(await eve.dhPublic());
+      }
+    }
+
+    expect(
+      () => sara.hosn.open(env.id),
+      throwsA(isA<SycoreException>()
+          .having((e) => e.code, 'code', 'sender_mismatch')),
+    );
+  });
+
+  test('JAHR readVerified refuses a forged signature', () async {
+    final env = await ali.jahr.publish(
+      project: 'prj',
+      domain: 'news',
+      text: 'the bridge opens tomorrow',
+    );
+
+    final anon = sdkFor(fake);
+    expect(await anon.jahr.readVerified(env.id), 'the bridge opens tomorrow');
+
+    final eve = await core.Identity.create('usr_eve');
+    final forged = await core.publishPublic(
+      projectId: 'prj',
+      domain: 'news',
+      resourceId: 'post_forged',
+      ownerId: 'usr_ali',
+      owner: eve,
+      content: core.utf8b('the bridge is closed'),
+    );
+    fake.rows['post_forged'] = forged.toJson();
+
+    expect(
+      () => anon.jahr.readVerified('post_forged'),
+      throwsA(isA<SycoreException>()
+          .having((e) => e.code, 'code', 'signature_invalid')),
+    );
+    anon.close();
+  });
+
+  test('a failed identity publish leaves a recoverable local vault', () async {
+    final store = MemoryVaultStore();
+    var failPublish = true;
+    final flaky = Api(
+      Uri.parse('http://test.invalid'),
+      client: MockClient((r) async {
+        if (r.method == 'POST' &&
+            r.url.path == '/v1/identities' &&
+            failPublish) {
+          failPublish = false;
+          return http.Response(
+            jsonEncode({
+              'error': {'code': 'temporarily_unavailable'}
+            }),
+            503,
+          );
+        }
+        return fake._handle(r);
+      }),
+    );
+
+    final sdk = sdkFor(fake, store: store, api: flaky);
+    await expectLater(
+      sdk.register(userId: 'usr_new', password: 'new-pass'),
+      throwsA(isA<SycoreException>()
+          .having((e) => e.code, 'code', 'registration_incomplete')),
+    );
+    expect(await store.read('accounts/usr_new@laptop'), isNotNull);
+
+    final account = await sdk.login(userId: 'usr_new', password: 'new-pass');
+    expect(account.userId, 'usr_new');
+    sdk.close();
+  });
+
+  test('a vault with hostile Argon2 parameters is refused', () async {
+    final store = MemoryVaultStore();
+    await store.write('accounts/usr_ali@bad', {
+      'v': 1,
+      'user_id': 'usr_ali',
+      'device_id': 'bad',
+      'vault': {
+        'v': 1,
+        'device_id': 'bad',
+        'kdf': {
+          'alg': 'argon2id',
+          'v': 19,
+          't': 3,
+          'm': 1,
+          'p': 4,
+          'salt': core.b64u(core.randomBytes(16)),
+        },
+        'nonce': core.b64u(core.randomBytes(12)),
+        'wrapped_vk': core.b64u(core.randomBytes(48)),
+      },
+      'identity_seed': {
+        'nonce': core.b64u(core.randomBytes(12)),
+        'ct': core.b64u(core.randomBytes(32)),
+      },
+    });
+
+    final sdk = sdkFor(fake, store: store);
+    await expectLater(
+      sdk.login(userId: 'usr_ali', password: 'x', deviceId: 'bad'),
+      throwsA(isA<SycoreException>()
+          .having((e) => e.code, 'code', 'invalid_vault')),
+    );
+    sdk.close();
+  });
 }

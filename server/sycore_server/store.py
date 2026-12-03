@@ -180,22 +180,32 @@ class Store:
         check_identifier("user_id", user_id)
         if not dh_pub or not sign_pub:
             raise StoreError("invalid_identity", 422)
-        with self.conn() as c:
-            row = c.execute(
-                "SELECT * FROM identities WHERE user_id = ?", (user_id,)
-            ).fetchone()
-            if row is not None:
+        try:
+            with self.conn() as c:
+                # TOFU must survive two simultaneous first registrations. The
+                # INSERT ... ON CONFLICT plus a re-read makes the loser compare
+                # keys and return key_conflict instead of a 500 from a raw
+                # IntegrityError.
+                if self.path != ":memory:":
+                    c.execute("BEGIN IMMEDIATE")
+                c.execute(
+                    "INSERT INTO identities (user_id, dh_pub, sign_pub, created_at)"
+                    " VALUES (?,?,?,?) ON CONFLICT(user_id) DO NOTHING",
+                    (user_id, dh_pub, sign_pub, now()),
+                )
+                row = c.execute(
+                    "SELECT * FROM identities WHERE user_id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    raise StoreError("identity_unavailable", 500)
                 if row["dh_pub"] != dh_pub or row["sign_pub"] != sign_pub:
-                    raise StoreError("key_conflict", 409)
-                return dict(row)
-            c.execute(
-                "INSERT INTO identities (user_id, dh_pub, sign_pub, created_at)"
-                " VALUES (?,?,?,?)",
-                (user_id, dh_pub, sign_pub, now()),
-            )
+                    raise _Reject(StoreError("key_conflict", 409), "key_conflict")
+                result = dict(row)
+        except _Reject as reject:
+            self.audit(user_id, "identity.rejected", user_id, reject.detail)
+            raise reject.error from None
         self.audit(user_id, "identity.created", user_id)
-        return {"user_id": user_id, "dh_pub": dh_pub, "sign_pub": sign_pub,
-                "created_at": now()}
+        return result
 
     def get_identity(self, user_id: str) -> dict[str, Any] | None:
         check_identifier("user_id", user_id)
@@ -242,8 +252,21 @@ class Store:
         for w in wraps:
             check_identifier("wrap.to", w.get("to"))
 
+        # A duplicate (recipient, kind) would hit the wraps primary key and
+        # surface as a 500. Refuse it as a malformed envelope instead.
+        seen: set[tuple[str, str]] = set()
+        for w in wraps:
+            key = (w["to"], w["kind"])
+            if key in seen:
+                raise StoreError("invalid_envelope", 422)
+            seen.add(key)
+
         if clearance == "E2EE":
             if len(nonce) < 12 or not wraps:
+                raise StoreError("invalid_envelope", 422)
+            owner_wraps = [w for w in wraps if w["kind"] == "owner"]
+            if (len(owner_wraps) != 1
+                    or owner_wraps[0]["to"] != envelope["owner_id"]):
                 raise StoreError("invalid_envelope", 422)
             if signature is not None:
                 raise StoreError("invalid_envelope", 422)

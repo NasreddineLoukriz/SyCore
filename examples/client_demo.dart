@@ -40,8 +40,7 @@ void no(String s) {
 
 void blocked(String s) => stdout.writeln('  ${green('[BLOCK ]')} $s');
 void info(String s) => stdout.writeln('  ${dim('      ')} $s');
-void say(String who, String s) =>
-    stdout.writeln('  ${cyan('[$who]')} $s');
+void say(String who, String s) => stdout.writeln('  ${cyan('[$who]')} $s');
 void srv(String s) => stdout.writeln('  ${yellow('[SERVER]')} $s');
 
 Future<void> expectError(String label, Future<Object?> Function() action,
@@ -94,11 +93,16 @@ Future<void> main() async {
 
   stdout.writeln();
   stdout.writeln(bold('  SYCORE SDK · client_demo'));
-  stdout.writeln('  ${dim('server $endpoint · spec/SPEC.md · four features, one envelope')}');
+  stdout.writeln(
+      '  ${dim('server $endpoint · spec/SPEC.md · four features, one envelope')}');
 
   // ── 1. identities + vault ─────────────────────────────────────
   act('1. register — the password never leaves this machine');
-  for (final (who, client) in [('usr_ali', ali), ('usr_sara', sara), ('usr_mona', mona)]) {
+  for (final (who, client) in [
+    ('usr_ali', ali),
+    ('usr_sara', sara),
+    ('usr_mona', mona)
+  ]) {
     final sw = Stopwatch()..start();
     await ensure(client, who);
     sw.stop();
@@ -117,7 +121,8 @@ Future<void> main() async {
   ok('devices for usr_ali: ${devices.join(', ')}');
 
   final aliPhone = SyCore(server: Uri.parse(endpoint), store: store());
-  await aliPhone.login(userId: 'usr_ali', password: password, deviceId: 'phone');
+  await aliPhone.login(
+      userId: 'usr_ali', password: password, deviceId: 'phone');
   final sameKey = aliPhone.vault.vaultKeyPreview == ali.vault.vaultKeyPreview;
   ok('the phone unlocked the same VK without downloading any content: $sameKey');
 
@@ -134,7 +139,8 @@ Future<void> main() async {
   );
 
   await ali.vault.changePassword(password, 'a new passphrase');
-  await ali.login(userId: 'usr_ali', password: 'a new passphrase', deviceId: device);
+  await ali.login(
+      userId: 'usr_ali', password: 'a new passphrase', deviceId: device);
   ok('password rotated on this device; the vault key did not move');
 
   // The Flutter app shares this directory. Leave the passphrase it expects in
@@ -146,19 +152,22 @@ Future<void> main() async {
   // ── 3. HOSN ───────────────────────────────────────────────────
   act('3. HOSN — two readers, and the server is not one of them');
   const secret = 'Surgery: 15 January, 8:30, Mustapha Pacha';
-  final msg = await ali.hosn.send(
-    to: 'usr_sara', project: project, domain: 'health', text: secret);
-  say('ali', 'sent ${msg.id} · wraps = ${msg.readerCount} · '
-      'readers = ${msg.wraps.map((w) => w.to).join(', ')}');
+  final msg = await ali.hosn
+      .send(to: 'usr_sara', project: project, domain: 'health', text: secret);
+  say(
+      'ali',
+      'sent ${msg.id} · wraps = ${msg.readerCount} · '
+          'readers = ${msg.wraps.map((w) => w.to).join(', ')}');
 
   final inbox = await sara.hosn.inbox(project: project, domain: 'health');
   ok('sara sees ${inbox.length} row(s); server reported no content');
   ok('sara opens it: "${await sara.hosn.open(msg.id)}"');
 
-  await expectError('mona fetches the same row',
-      () => mona.hosn.open(msg.id), code: 'forbidden');
-  await expectError('sara opens an id that does not exist',
-      () => sara.hosn.open('res_nope'), code: 'not_found');
+  await expectError('mona fetches the same row', () => mona.hosn.open(msg.id),
+      code: 'forbidden');
+  await expectError(
+      'sara opens an id that does not exist', () => sara.hosn.open('res_nope'),
+      code: 'not_found');
 
   // the server cannot open what it stores
   final wire = await ali.hosn.envelopeOf(msg.id);
@@ -167,8 +176,12 @@ Future<void> main() async {
       key: core.randomBytes(32),
       sealed: core.unb64u(wire.ciphertext),
       aad: core.aad(
-        kind: 'resource', projectId: wire.projectId, domain: wire.domain,
-        resourceId: wire.id, ownerId: wire.ownerId, version: wire.version,
+        kind: 'resource',
+        projectId: wire.projectId,
+        domain: wire.domain,
+        resourceId: wire.id,
+        ownerId: wire.ownerId,
+        version: wire.version,
       ),
       nonce: core.unb64u(wire.nonce),
     );
@@ -180,29 +193,36 @@ Future<void> main() async {
   // ── 4. SAMAM ──────────────────────────────────────────────────
   act('4. SAMAM — remove a member, rotate the epoch');
   final group = await ali.samam.create(
-    id: 'grp_family', project: project, domain: 'expenses',
-    members: ['usr_sara', 'usr_mona']);
+      id: 'grp_family',
+      project: project,
+      domain: 'expenses',
+      members: ['usr_sara', 'usr_mona']);
   info('epoch ${group.epoch} · members ${group.memberIds.join(', ')}');
 
-  final jan = await ali.samam.post(groupId: group.id, text: 'January budget: 45,000 DZD');
+  final jan = await ali.samam
+      .post(groupId: group.id, text: 'January budget: 45,000 DZD');
   ok('january message: wraps = ${jan.readerCount} (owner + 2 members)');
   ok('mona reads it: "${await mona.samam.open(jan.id)}"');
 
   final after = await ali.samam.removeMember(group.id, 'usr_mona');
   srv('membership changed → epoch ${after.epoch}, fresh group key');
-  final feb = await ali.samam.post(groupId: group.id, text: 'February budget: 39,500 DZD');
+  final feb = await ali.samam
+      .post(groupId: group.id, text: 'February budget: 39,500 DZD');
   ok('february message: wraps = ${feb.readerCount}; mona is not among them');
-  await expectError('mona opens the february message',
-      () => mona.samam.open(feb.id), code: 'forbidden');
+  await expectError(
+      'mona opens the february message', () => mona.samam.open(feb.id),
+      code: 'forbidden');
   ok('mona can still open january (she was a member then): '
       '"${await mona.samam.open(jan.id)}"');
-  info('removal is not retroactive erasure — and the SDK does not pretend it is');
+  info(
+      'removal is not retroactive erasure — and the SDK does not pretend it is');
 
   // ── 5. JAHR ───────────────────────────────────────────────────
   act('5. JAHR — public, signed, verifiable by a stranger');
   final post = await ali.jahr.publish(
-    project: project, domain: 'blog',
-    text: 'How to build a server that cannot read your data');
+      project: project,
+      domain: 'blog',
+      text: 'How to build a server that cannot read your data');
   ok('published ${post.id}: wraps = ${post.readerCount}, signature present');
 
   final anonymous = SyCore(server: Uri.parse(endpoint), store: store());
@@ -219,20 +239,26 @@ Future<void> main() async {
 
   // the trap, built locally: the payload carries its own key
   final attacker = await core.Identity.create('usr_attacker',
-      seed: core.utf8b('attacker-seed'));
+      seed: await core.seedFromLabel('attacker-seed'));
   final fake = await core.publishPublic(
-    projectId: project, domain: 'blog', resourceId: 'res_fake',
-    ownerId: 'usr_ali', owner: attacker,
-    content: core.utf8b('I am Ali, your account was compromised'));
-  final payloadKeyOk = await core.verifyWithPayloadKey(
-    envelope: fake, content: core.unb64u(fake.ciphertext),
-    attackerPublicKey: await attacker.signingPublic());
+      projectId: project,
+      domain: 'blog',
+      resourceId: 'res_fake',
+      ownerId: 'usr_ali',
+      owner: attacker,
+      content: core.utf8b('I am Ali, your account was compromised'));
+  final payloadKeyOk = await core.insecureVerifyWithPayloadKey(
+      envelope: fake,
+      content: core.unb64u(fake.ciphertext),
+      attackerPublicKey: await attacker.signingPublic());
   final directoryOk = await core.verifyPublic(
-    envelope: fake, content: core.unb64u(fake.ciphertext),
-    directory: core.IdentityDirectory()
-      ..registerPublic('usr_ali',
-          await ali.me!.identity.dhPublic(), await ali.me!.identity.signingPublic()));
-  blocked('verify with the key shipped in the payload → $payloadKeyOk  ← the trap');
+      envelope: fake,
+      content: core.unb64u(fake.ciphertext),
+      directory: core.IdentityDirectory()
+        ..registerPublic('usr_ali', await ali.me!.identity.dhPublic(),
+            await ali.me!.identity.signingPublic()));
+  blocked(
+      'verify with the key shipped in the payload → $payloadKeyOk  ← the trap');
   ok('verify against the trusted directory → $directoryOk  ← the defence');
 
   // ── 6. the operator view ──────────────────────────────────────

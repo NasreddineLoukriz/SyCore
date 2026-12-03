@@ -21,7 +21,8 @@ Future<Identity> identityFromSeeds(String id, String label) async {
   return Identity.fromKeyPairs(
     id,
     dh: await X25519().newKeyPairFromSeed(await sha256('$label-x25519-v1')),
-    signing: await Ed25519().newKeyPairFromSeed(await sha256('$label-ed25519-v1')),
+    signing:
+        await Ed25519().newKeyPairFromSeed(await sha256('$label-ed25519-v1')),
   );
 }
 
@@ -148,8 +149,10 @@ void main() {
   group('§5 content + wraps', () {
     test('owner opens the vector envelope', () async {
       final h = v['hosn'] as Map<String, dynamic>;
-      final vk = unb64u((v['vault'] as Map<String, dynamic>)['expected_vk'] as String);
-      expect(utf8.decode(await openAsOwner(hosnEnvelope(), vk)), h['plaintext']);
+      final vk =
+          unb64u((v['vault'] as Map<String, dynamic>)['expected_vk'] as String);
+      expect(
+          utf8.decode(await openAsOwner(hosnEnvelope(), vk)), h['plaintext']);
     });
 
     test('recipient opens the vector envelope', () async {
@@ -184,7 +187,8 @@ void main() {
         ciphertext: e.ciphertext,
         wraps: e.wraps,
       );
-      final vk = unb64u((v['vault'] as Map<String, dynamic>)['expected_vk'] as String);
+      final vk =
+          unb64u((v['vault'] as Map<String, dynamic>)['expected_vk'] as String);
       await expectLater(
         openAsOwner(moved, vk),
         throwsA(isA<SycoreCryptoException>()),

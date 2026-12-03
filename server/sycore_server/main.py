@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import FastAPI, Header, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -30,6 +31,19 @@ from .store import IDENTIFIER, Store, StoreError
 DB_PATH = "sycore.db"
 IDENTIFIER_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 MAX_BODY_BYTES = 8 * 1024 * 1024
+IDENTIFIER_FIELDS = {
+    "user_id", "project_id", "domain", "owner_id", "id", "to", "device_id",
+    "resource_id",
+}
+
+
+def api_error(status: int, code: str) -> JSONResponse:
+    """One error shape, and no caching of refusals or metadata."""
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"code": code}},
+        headers={"cache-control": "no-store"},
+    )
 
 app = FastAPI(
     title="SYCORE v1",
@@ -47,25 +61,53 @@ app.add_middleware(
 store = Store(DB_PATH)
 
 
-# ── request size: reject before a large body is buffered ─────────
+# ── request size: count the bytes, not just the header ──────────
 @app.middleware("http")
 async def limit_body(request: Request, call_next):
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
-        return JSONResponse(
-            status_code=413,
-            content={"error": {"code": "payload_too_large"}},
-        )
-    return await call_next(request)
+    if length is not None:
+        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+            return api_error(413, "payload_too_large")
+
+    # `Content-Length` can be absent (chunked) or lie. Read the stream with a
+    # hard cap, then hand the cached bytes to the router. This bounds the
+    # memory a POST can make the process allocate.
+    if request.method in {"POST", "PUT", "PATCH"}:
+        total = 0
+        chunks: list[bytes] = []
+        try:
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > MAX_BODY_BYTES:
+                    return api_error(413, "payload_too_large")
+                chunks.append(chunk)
+        except Exception:
+            return api_error(400, "bad_request")
+        request._body = b"".join(chunks)  # noqa: SLF001 - Starlette's cache
+
+    response = await call_next(request)
+    response.headers["cache-control"] = "no-store"
+    return response
 
 
 # ── errors: one shape, no stack traces, no hints ─────────────────
 @app.exception_handler(StoreError)
 async def store_error_handler(_: Request, exc: StoreError) -> JSONResponse:
-    return JSONResponse(
-        status_code=exc.status,
-        content={"error": {"code": exc.code}},
-    )
+    return api_error(exc.status, exc.code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    _: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # Pydantic validates the identifiers before the store does. Report the
+    # SPEC §1 code rather than leaking field-by-field validation details.
+    for error in exc.errors():
+        loc = error.get("loc") or ()
+        if (loc and str(loc[-1]) in IDENTIFIER_FIELDS
+                and error.get("type") != "missing"):
+            return api_error(422, "invalid_identifier")
+    return api_error(422, "invalid_request")
 
 
 class IdentityIn(BaseModel):

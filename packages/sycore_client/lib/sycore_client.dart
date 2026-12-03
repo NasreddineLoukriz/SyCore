@@ -9,8 +9,20 @@
 library;
 
 export 'package:sycore_core/sycore_core.dart'
-    show Argon2Params, Envelope, Identity, Recipient, SycoreCryptoException,
-        WrappedKey, aad, aeadOpen, aeadSeal, b64u, randomBytes, unb64u, utf8b;
+    show
+        Argon2Params,
+        Envelope,
+        Identity,
+        Recipient,
+        SycoreCryptoException,
+        WrappedKey,
+        aad,
+        aeadOpen,
+        aeadSeal,
+        b64u,
+        randomBytes,
+        unb64u,
+        utf8b;
 
 export 'src/api.dart';
 export 'src/local_store.dart';

@@ -49,9 +49,10 @@ The server also refuses, and records the refusal in `audit`:
 | an invalid identifier | `422 invalid_identifier` |
 | `PLAIN` inside an `E2EE` domain | `422 data_poisoning_rejected` |
 | `JAHR` without a signature, or with wraps | `422 invalid_envelope` |
+| duplicate `(to, kind)` wraps, or no owner wrap addressed to the owner | `422 invalid_envelope` |
 | the same user id with different keys | `409 key_conflict` |
 | an anonymous audit read | `401 unauthenticated` |
-| a body over 8 MiB | `413 payload_too_large` |
+| a body over 8 MiB (declared or streamed) | `413 payload_too_large` |
 
 The first clearance seen for a project/domain is the only one it will accept
 afterwards (trust-on-first-use, SPEC §5).
@@ -70,14 +71,15 @@ the server does with a name*, not *who is behind the name*. This is stated in
 ## Tests
 
 ```bash
-./.venv/bin/python -m pytest -q       # 14 tests
+./.venv/bin/python -m pytest -q       # 17 tests
 ```
 
 They cover the identity directory and `key_conflict`, identifier validation,
 read authorisation, owner-only writes, optimistic versioning and id
 immutability, TOFU, JAHR signatures and anonymous reads, listing that never
-returns content, audit refusals, the in-memory store, request limits — and a
-scan that proves the package source contains no cryptography.
+returns content, audit refusals, the in-memory store, duplicate and wrong-owner
+wraps, concurrent identity registration, request limits counted from the
+stream — and a scan that proves the package source contains no cryptography.
 
 ## Storage
 

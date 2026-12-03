@@ -133,7 +133,7 @@ class _JahrScreenState extends State<JahrScreen> {
       content: core.utf8b('I am ${a.userId}, send your keys to me'),
     );
     final content = core.unb64u(fake.ciphertext);
-    final trap = await core.verifyWithPayloadKey(
+    final trap = await core.insecureVerifyWithPayloadKey(
       envelope: fake,
       content: content,
       attackerPublicKey: await attacker.signingPublic(),

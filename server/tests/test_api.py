@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import pathlib
 import re
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
 
 from sycore_server import main
-from sycore_server.store import Store
+from sycore_server.store import Store, StoreError
 
 
 @pytest.fixture()
@@ -207,16 +208,26 @@ def test_identifiers_are_validated(client: TestClient) -> None:
     bad = client.post("/v1/identities", json={
         "user_id": "a|b", "dh_pub": "DH", "sign_pub": "SIG"})
     assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "invalid_identifier"
+
+    too_long = client.post("/v1/identities", json={
+        "user_id": "a" * 65, "dh_pub": "DH", "sign_pub": "SIG"})
+    assert too_long.status_code == 422
+    assert too_long.json()["error"]["code"] == "invalid_identifier"
 
     identity(client, "usr_ali")
     h = {"X-Sycore-User": "usr_ali"}
     body = {"clearance": "E2EE", "envelope": envelope("res_1", "usr_ali")}
     body["envelope"]["project_id"] = "prj|other"
-    assert client.post("/v1/resources", headers=h, json=body).status_code == 422
+    bad_project = client.post("/v1/resources", headers=h, json=body)
+    assert bad_project.status_code == 422
+    assert bad_project.json()["error"]["code"] == "invalid_identifier"
 
     body = {"clearance": "E2EE", "envelope": envelope("res_1", "usr_ali")}
     body["envelope"]["wraps"][0]["to"] = "a|b"
-    assert client.post("/v1/resources", headers=h, json=body).status_code == 422
+    bad_wrap = client.post("/v1/resources", headers=h, json=body)
+    assert bad_wrap.status_code == 422
+    assert bad_wrap.json()["error"]["code"] == "invalid_identifier"
 
 
 def test_resource_id_is_immutable_across_projects(client: TestClient) -> None:
@@ -256,6 +267,76 @@ def test_in_memory_store_does_not_deadlock() -> None:
     s.put_resource(project_id="prj", domain="health", clearance="E2EE",
                    envelope=second, actor="usr_ali")
     assert s.get_resource("res_1", requester="usr_ali")["ciphertext"] == "CT1"
+
+
+def test_malformed_wrap_sets_are_rejected(client: TestClient) -> None:
+    identity(client, "usr_ali")
+    h = {"X-Sycore-User": "usr_ali"}
+
+    duplicate = envelope("res_1", "usr_ali", recipients=["usr_sara"])
+    duplicate["wraps"].append(dict(duplicate["wraps"][0]))
+    r = client.post("/v1/resources", headers=h, json={
+        "clearance": "E2EE", "envelope": duplicate})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "invalid_envelope"
+
+    wrong_owner = envelope("res_2", "usr_ali")
+    wrong_owner["wraps"][0]["to"] = "usr_sara"
+    r = client.post("/v1/resources", headers=h, json={
+        "clearance": "E2EE", "envelope": wrong_owner})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "invalid_envelope"
+
+
+def test_body_limit_counts_bytes(client: TestClient, monkeypatch) -> None:
+    identity(client, "usr_ali")
+    monkeypatch.setattr(main, "MAX_BODY_BYTES", 64)
+
+    declared = client.post(
+        "/v1/resources",
+        headers={"X-Sycore-User": "usr_ali"},
+        content=b"x" * 128,
+    )
+    assert declared.status_code == 413
+    assert declared.json()["error"]["code"] == "payload_too_large"
+
+    def chunks():
+        yield b"x" * 40
+        yield b"x" * 40
+
+    streamed = client.post(
+        "/v1/resources",
+        headers={"X-Sycore-User": "usr_ali"},
+        content=chunks(),
+    )
+    assert streamed.status_code == 413
+    assert streamed.json()["error"]["code"] == "payload_too_large"
+
+
+def test_concurrent_identity_registration_never_500s(tmp_path) -> None:
+    s = Store(tmp_path / "race.db")
+    outcomes: list[str] = []
+    lock = threading.Lock()
+
+    def attempt(key: str) -> None:
+        try:
+            s.put_identity("usr_race", key, f"{key}-sig")
+            outcome = "ok"
+        except StoreError as exc:
+            outcome = exc.code
+        with lock:
+            outcomes.append(outcome)
+
+    threads = [threading.Thread(target=attempt, args=(f"K{i}",)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert "ok" in outcomes
+    assert set(outcomes) <= {"ok", "key_conflict"}
+    winner = s.get_identity("usr_race")
+    assert winner is not None
 
 
 def test_health_reports_zero_crypto(client: TestClient) -> None:

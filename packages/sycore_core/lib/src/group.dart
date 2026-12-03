@@ -16,7 +16,21 @@ class Group {
     required this.epoch,
     required this.groupKey,
     required Map<String, Uint8List> members,
-  }) : members = Map.of(members);
+  }) : members = Map.of(members) {
+    checkId('groupId', id);
+    checkId('projectId', projectId);
+    checkId('domain', domain);
+    if (groupKey.length != 32) {
+      throw ArgumentError.value(groupKey, 'groupKey', 'must be 32 bytes');
+    }
+    for (final e in this.members.entries) {
+      checkId('member', e.key);
+      if (e.value.length != 32) {
+        throw ArgumentError.value(
+            e.value, 'members[${e.key}]', 'must be a 32-byte X25519 key');
+      }
+    }
+  }
 
   final String id;
   final String projectId;

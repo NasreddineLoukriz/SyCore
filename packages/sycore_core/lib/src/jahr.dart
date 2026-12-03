@@ -18,8 +18,17 @@ Uint8List jahrCanonicalWithDigest({
   required String resourceId,
   required String ownerId,
   required Uint8List digest,
-}) =>
-    utf8b('sycore/v1|jahr|$projectId|$domain|$resourceId|$ownerId|${b64u(digest)}');
+}) {
+  checkId('projectId', projectId);
+  checkId('domain', domain);
+  checkId('resourceId', resourceId);
+  checkId('ownerId', ownerId);
+  if (digest.length != 32) {
+    throw ArgumentError.value(digest, 'digest', 'must be a SHA-256 digest');
+  }
+  return utf8b(
+      'sycore/v1|jahr|$projectId|$domain|$resourceId|$ownerId|${b64u(digest)}');
+}
 
 /// Publish public content. The payload is stored in clear; the signature is
 /// the only integrity mechanism.
@@ -32,6 +41,13 @@ Future<Envelope> publishPublic({
   required List<int> content,
   int version = 1,
 }) async {
+  checkId('projectId', projectId);
+  checkId('domain', domain);
+  checkId('resourceId', resourceId);
+  checkId('ownerId', ownerId);
+  if (version < 1) {
+    throw ArgumentError.value(version, 'version', 'must be at least 1');
+  }
   final digest = Uint8List.fromList((await Sha256().hash(content)).bytes);
   final canonical = jahrCanonicalWithDigest(
     projectId: projectId,
@@ -64,51 +80,84 @@ Future<bool> verifyPublic({
   required List<int> content,
   required IdentityDirectory directory,
 }) async {
-  final sig = envelope.signature;
-  if (sig == null) return false;
-  if (!directory.contains(envelope.ownerId)) return false;
+  try {
+    final sig = envelope.signature;
+    if (sig == null) return false;
+    if (!directory.contains(envelope.ownerId)) return false;
 
-  final digest = Uint8List.fromList((await Sha256().hash(content)).bytes);
-  final canonical = jahrCanonicalWithDigest(
-    projectId: envelope.projectId,
-    domain: envelope.domain,
-    resourceId: envelope.id,
-    ownerId: envelope.ownerId,
-    digest: digest,
-  );
+    final signature = unb64u(sig);
+    if (signature.length != 64) return false;
 
-  final publicKey = directory.signingKeyOf(envelope.ownerId);
-  return Ed25519().verify(
-    canonical,
-    signature: Signature(
-      unb64u(sig),
-      publicKey: SimplePublicKey(publicKey, type: KeyPairType.ed25519),
-    ),
-  );
+    final digest = Uint8List.fromList((await Sha256().hash(content)).bytes);
+    final canonical = jahrCanonicalWithDigest(
+      projectId: envelope.projectId,
+      domain: envelope.domain,
+      resourceId: envelope.id,
+      ownerId: envelope.ownerId,
+      digest: digest,
+    );
+
+    final publicKey = directory.signingKeyOf(envelope.ownerId);
+    if (publicKey.length != 32) return false;
+    return await Ed25519().verify(
+      canonical,
+      signature: Signature(
+        signature,
+        publicKey: SimplePublicKey(publicKey, type: KeyPairType.ed25519),
+      ),
+    );
+  } catch (_) {
+    // A malformed row, signature or directory entry is a failed verification,
+    // never an exception that a caller could mistake for success or crash on.
+    return false;
+  }
 }
 
-/// Deliberately wrong helper, used only to *demonstrate* the attack in the
-/// demo: verifying with a key supplied by the payload always succeeds.
-Future<bool> verifyWithPayloadKey({
+/// **Insecure by design — demonstration only.**
+///
+/// Verifying with a key supplied by the payload always succeeds for an
+/// attacker. This exists only so the demo and the UI can *show* the attack.
+/// Production code MUST use [verifyPublic] with a trusted [IdentityDirectory].
+Future<bool> insecureVerifyWithPayloadKey({
   required Envelope envelope,
   required List<int> content,
   required Uint8List attackerPublicKey,
 }) async {
-  final sig = envelope.signature;
-  if (sig == null) return false;
-  final digest = Uint8List.fromList((await Sha256().hash(content)).bytes);
-  final canonical = jahrCanonicalWithDigest(
-    projectId: envelope.projectId,
-    domain: envelope.domain,
-    resourceId: envelope.id,
-    ownerId: envelope.ownerId,
-    digest: digest,
-  );
-  return Ed25519().verify(
-    canonical,
-    signature: Signature(
-      unb64u(sig),
-      publicKey: SimplePublicKey(attackerPublicKey, type: KeyPairType.ed25519),
-    ),
-  );
+  try {
+    final sig = envelope.signature;
+    if (sig == null) return false;
+    final digest = Uint8List.fromList((await Sha256().hash(content)).bytes);
+    final canonical = jahrCanonicalWithDigest(
+      projectId: envelope.projectId,
+      domain: envelope.domain,
+      resourceId: envelope.id,
+      ownerId: envelope.ownerId,
+      digest: digest,
+    );
+    return await Ed25519().verify(
+      canonical,
+      signature: Signature(
+        unb64u(sig),
+        publicKey:
+            SimplePublicKey(attackerPublicKey, type: KeyPairType.ed25519),
+      ),
+    );
+  } catch (_) {
+    return false;
+  }
 }
+
+/// The old, dangerously named helper. Kept as a deprecated alias so existing
+/// code still compiles, but it now points at [insecureVerifyWithPayloadKey].
+@Deprecated('Use verifyPublic() with a trusted directory. '
+    'This helper demonstrates the payload-key attack and is never safe.')
+Future<bool> verifyWithPayloadKey({
+  required Envelope envelope,
+  required List<int> content,
+  required Uint8List attackerPublicKey,
+}) =>
+    insecureVerifyWithPayloadKey(
+      envelope: envelope,
+      content: content,
+      attackerPublicKey: attackerPublicKey,
+    );

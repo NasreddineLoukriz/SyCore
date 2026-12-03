@@ -14,6 +14,34 @@ import 'model.dart';
 
 export 'model.dart';
 
+/// Decode untrusted base64url, mapping a malformed blob to [code].
+Uint8List _b64(String value, String code) {
+  try {
+    return unb64u(value);
+  } catch (_) {
+    throw SycoreCryptoException(code);
+  }
+}
+
+/// Build AAD from server-supplied fields, mapping an invalid identifier to the
+/// protocol-level error instead of leaking an [ArgumentError].
+Uint8List _aad(String code, Uint8List Function() build) {
+  try {
+    return build();
+  } on ArgumentError {
+    throw SycoreCryptoException(code);
+  }
+}
+
+/// Find exactly the wrap this caller is entitled to. A missing or mislabelled
+/// wrap is a refusal, never a `StateError`.
+WrappedKey _wrapFor(Envelope env, String to, String kind) {
+  for (final w in env.wraps) {
+    if (w.to == to && w.kind == kind) return w;
+  }
+  throw const SycoreCryptoException('wrap_open_failed');
+}
+
 /// Build a [Recipient] from an [Identity].
 Future<Recipient> recipientOf(Identity identity) async =>
     Recipient(identity.id, await identity.dhPublic());
@@ -37,6 +65,16 @@ Future<Envelope> seal({
   Uint8List? nonceOwner,
   Map<String, Uint8List> recipientNonces = const {},
 }) async {
+  checkId('projectId', projectId);
+  checkId('domain', domain);
+  checkId('resourceId', resourceId);
+  checkId('ownerId', ownerId);
+  if (version < 1) {
+    throw ArgumentError.value(version, 'version', 'must be at least 1');
+  }
+  for (final r in recipients) {
+    checkId('recipient', r.id);
+  }
   final ck = contentKey ?? randomBytes(32);
   final nCt = nonceContent ?? randomBytes(12);
   final ownerPub = await owner.dhPublic();
@@ -134,26 +172,33 @@ Future<Envelope> seal({
 
 /// Recover the content key as the owner, using the vault key.
 Future<Uint8List> contentKeyAsOwner(Envelope env, Uint8List vaultKey) async {
-  final w = env.wraps.firstWhere((w) => w.kind == 'owner');
+  final w = _wrapFor(env, env.ownerId, 'owner');
   return aeadOpen(
     key: vaultKey,
-    sealed: unb64u(w.ct),
-    aad: aad(
-      kind: 'owner-wrap',
-      projectId: env.projectId,
-      domain: env.domain,
-      resourceId: env.id,
-      ownerId: env.ownerId,
-      version: env.version,
+    sealed: _b64(w.ct, 'wrap_open_failed'),
+    aad: _aad(
+      'wrap_open_failed',
+      () => aad(
+        kind: 'owner-wrap',
+        projectId: env.projectId,
+        domain: env.domain,
+        resourceId: env.id,
+        ownerId: env.ownerId,
+        version: env.version,
+      ),
     ),
-    nonce: unb64u(w.nonce),
+    nonce: _b64(w.nonce, 'wrap_open_failed'),
+    code: 'wrap_open_failed',
   );
 }
 
 /// Recover the content key as a recipient.
 Future<Uint8List> contentKeyAsRecipient(Envelope env, Identity me) async {
-  final w = env.wraps.firstWhere((w) => w.to == me.id);
-  final epk = unb64u(w.epk);
+  final w = _wrapFor(env, me.id, 'recipient');
+  final epk = _b64(w.epk, 'wrap_open_failed');
+  if (epk.length != 32) {
+    throw const SycoreCryptoException('wrap_open_failed');
+  }
   final shared = await X25519().sharedSecretKey(
     keyPair: me.dh,
     remotePublicKey: SimplePublicKey(epk, type: KeyPairType.x25519),
@@ -167,33 +212,40 @@ Future<Uint8List> contentKeyAsRecipient(Envelope env, Identity me) async {
   );
   return aeadOpen(
     key: kWrap,
-    sealed: unb64u(w.ct),
-    aad: aad(
-      kind: 'recipient-wrap',
-      projectId: env.projectId,
-      domain: env.domain,
-      resourceId: env.id,
-      ownerId: env.ownerId,
-      version: env.version,
-      recipientId: me.id,
+    sealed: _b64(w.ct, 'wrap_open_failed'),
+    aad: _aad(
+      'wrap_open_failed',
+      () => aad(
+        kind: 'recipient-wrap',
+        projectId: env.projectId,
+        domain: env.domain,
+        resourceId: env.id,
+        ownerId: env.ownerId,
+        version: env.version,
+        recipientId: me.id,
+      ),
     ),
-    nonce: unb64u(w.nonce),
+    nonce: _b64(w.nonce, 'wrap_open_failed'),
+    code: 'wrap_open_failed',
   );
 }
 
 /// Open the payload with a content key. AAD binds it to this exact row.
 Future<Uint8List> openContent(Envelope env, Uint8List contentKey) => aeadOpen(
       key: contentKey,
-      sealed: unb64u(env.ciphertext),
-      aad: aad(
-        kind: 'resource',
-        projectId: env.projectId,
-        domain: env.domain,
-        resourceId: env.id,
-        ownerId: env.ownerId,
-        version: env.version,
+      sealed: _b64(env.ciphertext, 'resource_open_failed'),
+      aad: _aad(
+        'resource_open_failed',
+        () => aad(
+          kind: 'resource',
+          projectId: env.projectId,
+          domain: env.domain,
+          resourceId: env.id,
+          ownerId: env.ownerId,
+          version: env.version,
+        ),
       ),
-      nonce: unb64u(env.nonce),
+      nonce: _b64(env.nonce, 'resource_open_failed'),
     );
 
 /// Owner path in one call.
