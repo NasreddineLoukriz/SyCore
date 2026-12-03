@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core:
+    name: sycore_core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+        working-directory: packages/sycore_core
+      - run: dart analyze
+        working-directory: packages/sycore_core
+      - run: dart test
+        working-directory: packages/sycore_core
+
+  client:
+    name: sycore_client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+        working-directory: packages/sycore_client
+      - run: dart analyze
+        working-directory: packages/sycore_client
+      - run: dart test
+        working-directory: packages/sycore_client
+      - run: dart pub get
+        working-directory: examples
+      - run: dart analyze
+        working-directory: examples
+
+  server:
+    name: blind server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+        working-directory: server
+      - run: python -m pytest -q
+        working-directory: server
+
+  app:
+    name: flutter app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+        working-directory: apps/sycore_app
+      - run: flutter analyze
+        working-directory: apps/sycore_app
+      - run: flutter test
+        working-directory: apps/sycore_app

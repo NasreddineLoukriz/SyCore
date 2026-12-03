@@ -72,7 +72,7 @@ const _en = <String, String>{
   'lock_vault': 'Lock vault',
   'project': 'project {id}',
   'fingerprint_short': 'key {f}',
-  'build': 'version 0.1.0 · wire v1',
+  'build': 'version 0.1.0-alpha.1 · wire v1',
   'refresh': 'Refresh',
   'language': 'Language',
 
@@ -147,7 +147,8 @@ const _en = <String, String>{
   'add_device_note': 'A new envelope around the same vault key. Nothing is '
       're-encrypted, and this device keeps its own Argon2id salt.',
   'device_name': 'Device name',
-  'device_added': 'Device “{name}” now holds its own envelope for the same key.',
+  'device_added':
+      'Device “{name}” now holds its own envelope for the same key.',
   'change_passphrase': 'Change passphrase',
   'change_passphrase_note': 'The vault key is wrapped again under the new '
       'passphrase. Not one content key, not one ciphertext, is touched.',
@@ -192,8 +193,9 @@ const _en = <String, String>{
       'epoch key.',
   'create_group': 'Create group',
   'new_group': 'New group',
-  'new_group_note': 'The epoch key is wrapped once per member. Removing someone '
-      'advances the epoch and replaces the key.',
+  'new_group_note':
+      'The epoch key is wrapped once per member. Removing someone '
+          'advances the epoch and replaces the key.',
   'seal_post': 'Seal and post',
   'post_to_epoch': 'Post to epoch {n}',
   'timeline': 'Timeline',
@@ -208,8 +210,9 @@ const _en = <String, String>{
       'can promise.',
   'group_created': 'Group created at epoch {n}.',
   'group_posted': 'Sealed with the epoch {n} key · {w} wraps.',
-  'member_removed': '{user} removed → epoch {n}. The key was replaced: the past '
-      'stays readable, the future does not.',
+  'member_removed':
+      '{user} removed → epoch {n}. The key was replaced: the past '
+          'stays readable, the future does not.',
   'member_added': '{user} added → epoch {n}.',
   'mona_empty': 'Mona sees nothing after the rotation.\nThe rows still exist; '
       'she is not in their wraps.',
@@ -274,8 +277,9 @@ const _en = <String, String>{
       'decrypt with.',
 
   // ── errors ───────────────────────────────────────────────────
-  'err_forbidden': '403 · the server found the row, but this user is not in its '
-      'wraps',
+  'err_forbidden':
+      '403 · the server found the row, but this user is not in its '
+          'wraps',
   'err_not_found': '404 · no such row',
   'err_version_conflict': '409 · someone wrote a newer version',
   'err_data_poisoning': '422 · this domain is locked to another clearance',
@@ -316,7 +320,7 @@ const _ar = <String, String>{
   'lock_vault': 'إغلاق الخزنة',
   'project': 'المشروع {id}',
   'fingerprint_short': 'البصمة {f}',
-  'build': 'الإصدار 0.1.0 · الصيغة v1',
+  'build': 'الإصدار 0.1.0-alpha.1 · الصيغة v1',
   'refresh': 'تحديث',
   'language': 'اللغة',
 
@@ -333,8 +337,9 @@ const _ar = <String, String>{
   'login_flow_server': 'الخادم',
   'login_flow_server_note': 'يخزّن، يصرّح، ولا يفتح',
   'sign_in': 'الدخول',
-  'login_help': 'لكل شخص خزنته على هذا الجهاز. اختر واحداً — عبارة المرور وحدها '
-      'هي ما يفتحها.',
+  'login_help':
+      'لكل شخص خزنته على هذا الجهاز. اختر واحداً — عبارة المرور وحدها '
+          'هي ما يفتحها.',
   'passphrase': 'عبارة المرور',
   'unlock': 'افتح خزنة {name}',
   'unlocking': 'جارٍ الفتح…',
@@ -379,8 +384,9 @@ const _ar = <String, String>{
   'derivation_value': 'Argon2id (t=3, m=64 MiB, p=4) → KEK',
   'wrapped_by': 'ملفوف بـ',
   'wrapped_by_value': 'AES-256-GCM، والـ AAD هو معرّف الجهاز',
-  'vault_key_note': 'هذا المفتاح لا يغادر العملية. الخادم يحفظ الظرف إلى جانبه، '
-      'ولا يحفظ المفتاح.',
+  'vault_key_note':
+      'هذا المفتاح لا يغادر العملية. الخادم يحفظ الظرف إلى جانبه، '
+          'ولا يحفظ المفتاح.',
   'change': 'تغيير',
   'devices': 'الأجهزة',
   'this_one': 'هذا',
@@ -396,7 +402,8 @@ const _ar = <String, String>{
   'current': 'الحالية',
   'new': 'الجديدة',
   'rewrap': 'أعد اللفّ',
-  'passphrase_changed': 'تغيّرت عبارة المرور. مفتاح الخزنة لم يتغيّر بايتاً واحداً.',
+  'passphrase_changed':
+      'تغيّرت عبارة المرور. مفتاح الخزنة لم يتغيّر بايتاً واحداً.',
   'server_holds': 'ما يحتفظ به الخادم لهذا الجهاز',
   'server_holds_note': 'ملح، ورقم يُستعمل مرة واحدة (nonce)، ومفتاح خزنة ملفوف. '
       'ثلاثة حقول لا تنفع بدون عبارة المرور — وعبارة المرور لا تُرسل أبداً.',
@@ -419,7 +426,8 @@ const _ar = <String, String>{
   'refused': 'مرفوض',
   'plaintext': 'النص الأصلي، مُستعاد على هذا الجهاز',
   'as_stored': 'نفس الصف كما يخزّنه الخادم',
-  'empty_inbox': 'لا صفّ يقرؤه هذا المستخدم. اقفل واحداً، أو ادخل باسم المستلم.',
+  'empty_inbox':
+      'لا صفّ يقرؤه هذا المستخدم. اقفل واحداً، أو ادخل باسم المستلم.',
   'from_to': '{from} ← {to}',
 
   // ── group ────────────────────────────────────────────────────
@@ -455,8 +463,9 @@ const _ar = <String, String>{
   'public': 'العلني',
   'domain_blog': 'المدوّنة',
   'publish': 'انشر',
-  'publish_note': 'JAHR هو المحرّك الوحيد الذي لا يكون النصّ فيه سرّاً — هو علني '
-      'بالتصميم. المحميّ هو نِسبة النصّ إلى صاحبه.',
+  'publish_note':
+      'JAHR هو المحرّك الوحيد الذي لا يكون النصّ فيه سرّاً — هو علني '
+          'بالتصميم. المحميّ هو نِسبة النصّ إلى صاحبه.',
   'nothing_published': 'لم يُنشر شيء بعد.',
   'publish_title': 'انشر علناً',
   'publish_dialog_note': 'صفر لفّات. البايتات تُخزَّن كما هي، وتوقيع Ed25519 '
@@ -481,8 +490,9 @@ const _ar = <String, String>{
   'trap_conclusion': 'التزوير ينجح فقط أمام مفتاح قدّمه المهاجم. الدليل هو ما '
       'يجعله يفشل.',
   'trap_broken': 'هناك خطأ: الدليل قَبِل تزويراً.',
-  'trap_footnote': 'لهذا تمنع المواصفة (SPEC §7) أخذ مفتاح علني من الحمولة التي '
-      'تُتحقَّق. من يفعل ذلك لا يتحقّق من شيء.',
+  'trap_footnote':
+      'لهذا تمنع المواصفة (SPEC §7) أخذ مفتاح علني من الحمولة التي '
+          'تُتحقَّق. من يفعل ذلك لا يتحقّق من شيء.',
   'published': 'نُشر {id} · صفر لفّات · توقيع واحد.',
 
   // ── operator ─────────────────────────────────────────────────
@@ -509,8 +519,9 @@ const _ar = <String, String>{
   'err_version_conflict': '409 · كتب أحدهم إصداراً أحدث',
   'err_data_poisoning': '422 · هذا المجال مقفول على تصنيف آخر',
   'err_not_owner': '403 · المالك وحده يكتب هذا الصف',
-  'err_key_conflict': '409 · هذا الاسم مسجّل بمفاتيح أخرى. شغّل server/reset.sh '
-      'واحذف ~/.sycore/app ثم ادخل من جديد.',
+  'err_key_conflict':
+      '409 · هذا الاسم مسجّل بمفاتيح أخرى. شغّل server/reset.sh '
+          'واحذف ~/.sycore/app ثم ادخل من جديد.',
   'err_unauthenticated': '401 · الطلب لم يحمل ترويسة مستخدم',
   'err_invalid_envelope': '422 · الخادم رفض شكل الظرف',
   'err_api': '{status} · {code}',

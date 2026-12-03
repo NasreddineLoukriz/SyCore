@@ -38,7 +38,8 @@ String yellow(String s) => _c('33', s);
 void act(int n, String ar, String en) {
   stdout.writeln();
   stdout.writeln(cyan('═' * 68));
-  stdout.writeln('  ${bold(_ar ? 'المشهد $n' : 'Scene $n')}   ${_ar ? ar : en}');
+  stdout
+      .writeln('  ${bold(_ar ? 'المشهد $n' : 'Scene $n')}   ${_ar ? ar : en}');
   if (_ar) stdout.writeln('  ${dim(en)}');
   stdout.writeln(cyan('═' * 68));
 }
@@ -70,9 +71,11 @@ Future<void> main(List<String> args) async {
 
   stdout.writeln();
   stdout.writeln(bold('  S Y C O R E  ·  wire format v1'));
-  stdout.writeln('  ${dim(L('خادم أعمى · عميل ذكي · المحرّكات = عدد اللفّات', 'blind server · smart client · engines are wrap-counts'))}');
+  stdout.writeln(
+      '  ${dim(L('خادم أعمى · عميل ذكي · المحرّكات = عدد اللفّات', 'blind server · smart client · engines are wrap-counts'))}');
   stdout.writeln();
-  stdout.writeln('  ${dim('spec/SPEC.md §2-§8  ·  vectors/v1.json  ·  sycore_core 0.1.0')}');
+  stdout.writeln(
+      '  ${dim('spec/SPEC.md §2-§8  ·  vectors/v1.json  ·  sycore_core 0.1.0-alpha.1')}');
 
   // ── identities ────────────────────────────────────────────────
   act(1, 'الهويات', 'Identities — one X25519 key + one Ed25519 key per user');
@@ -125,7 +128,8 @@ Future<void> main(List<String> args) async {
   await expectFail(L('كلمة سر خاطئة', 'wrong password'),
       () => phone.unlock('wrong password'));
   await expectFail(
-      L('نقل ظرف الهاتف إلى جهاز آخر', 'replaying the phone envelope on another device'),
+      L('نقل ظرف الهاتف إلى جهاز آخر',
+          'replaying the phone envelope on another device'),
       () => Vault(
             deviceId: 'dev_laptop',
             salt: phone.salt,
@@ -143,14 +147,16 @@ Future<void> main(List<String> args) async {
       'password changed: the VK is unchanged, byte for byte (${b64u(vkAfter) == b64u(vk) ? 'identical' : 'DIFFERENT'})'));
   info(L('لم تُعَد تشفير أي بيانات — أُعيد لفّ VK فقط',
       'nothing was re-encrypted — only the VK was re-wrapped'));
-  await expectFail(L('كلمة السر القديمة بعد التغيير', 'the old password, after the change'),
+  await expectFail(
+      L('كلمة السر القديمة بعد التغيير', 'the old password, after the change'),
       () => rotated.unlock(password));
 
   // ─────────────────────────────────────────────────────────────
   // ── server + HOSN ─────────────────────────────────────────────
   final serverInstance = BlindServer();
 
-  act(3, 'HOSN: رسالة بين شخصين', 'HOSN — a message between two people: 2 wraps');
+  act(3, 'HOSN: رسالة بين شخصين',
+      'HOSN — a message between two people: 2 wraps');
   const secretAr = 'موعد العملية: 15 جانفي، مستشفى مصطفى باشا، الساعة 8:30';
   const secretEn = 'Surgery: 15 January, Mustapha Pacha hospital, 8:30';
   final secret = L(secretAr, secretEn);
@@ -167,13 +173,15 @@ Future<void> main(List<String> args) async {
   client(L('علي شفّر الرسالة ولفّ المفتاح مرّتين',
       'Ali encrypted the message and wrapped the key twice'));
   info('CK = ${short(b64u(await contentKeyAsOwner(msg, vk)))}');
-  info('wraps = ${msg.readerCount}  → ${msg.wraps.map((w) => '${w.to}:${w.kind}').join(', ')}');
+  info(
+      'wraps = ${msg.readerCount}  → ${msg.wraps.map((w) => '${w.to}:${w.kind}').join(', ')}');
 
   serverInstance.put(msg, clearance: Clearance.e2ee);
   server(L('خزّن ${unb64u(msg.ciphertext).length} بايت مشفّرة في المجال health',
       'stored ${unb64u(msg.ciphertext).length} ciphertext bytes in domain health'));
   info('ciphertext = ${short(msg.ciphertext, 44)}');
-  info(L('قائمة القرّاء = ${msg.wraps.map((w) => w.to).join(', ')}  (بيانات وصفية فقط)',
+  info(L(
+      'قائمة القرّاء = ${msg.wraps.map((w) => w.to).join(', ')}  (بيانات وصفية فقط)',
       'readers = ${msg.wraps.map((w) => w.to).join(', ')}  (metadata only)'));
 
   try {
@@ -193,15 +201,18 @@ Future<void> main(List<String> args) async {
     no(L('الخادم فكّ التشفير — التصميم فاشل!',
         'the server decrypted it — the design is broken!'));
   } catch (_) {
-    blocked(L('الخادم حاول فكّ التشفير بمفتاح عشوائي → ${red('فشل')} (لا يملك CK)',
+    blocked(L(
+        'الخادم حاول فكّ التشفير بمفتاح عشوائي → ${red('فشل')} (لا يملك CK)',
         'the server tried to decrypt with a random key → ${red('failed')} (it has no CK)'));
   }
 
   final fetched = serverInstance.fetch('res_001', requester: sara.id);
   final read = utf8.decode(await openAsRecipient(fetched, sara));
-  ok(L('سارة جلبت الظرف وفكّته: "$read"', 'Sara fetched and opened it: "$read"'));
+  ok(L('سارة جلبت الظرف وفكّته: "$read"',
+      'Sara fetched and opened it: "$read"'));
   await expectFail(
-      L('منى (ليست في wraps) تحاول الجلب', 'Mona, not in the wraps, tries to fetch'),
+      L('منى (ليست في wraps) تحاول الجلب',
+          'Mona, not in the wraps, tries to fetch'),
       () async => serverInstance.fetch('res_001', requester: mona.id));
 
   // ─────────────────────────────────────────────────────────────
@@ -269,9 +280,12 @@ Future<void> main(List<String> args) async {
   serverInstance.put(g2, clearance: Clearance.e2ee);
   ok(L('رسالة epoch 2: wraps = ${g2.readerCount}  — منى ليست فيها',
       'epoch 2 message: wraps = ${g2.readerCount}  — Mona is not in it'));
-  await expectFail(L('منى تحاول قراءة رسالة epoch 2', 'Mona tries to read the epoch 2 message'),
+  await expectFail(
+      L('منى تحاول قراءة رسالة epoch 2',
+          'Mona tries to read the epoch 2 message'),
       () => openAsRecipient(g2, mona));
-  ok(L('منى ما زالت تقرأ رسالة epoch 1 (كانت عضواً حينها): '
+  ok(L(
+      'منى ما زالت تقرأ رسالة epoch 1 (كانت عضواً حينها): '
           '"${utf8.decode(await openAsRecipient(g1, mona))}"',
       'Mona can still read the epoch 1 message (she was a member then): '
           '"${utf8.decode(await openAsRecipient(g1, mona))}"'));
@@ -292,18 +306,21 @@ Future<void> main(List<String> args) async {
         'How to build a server that cannot read your data')),
   );
   serverInstance.put(post, clearance: Clearance.jahr);
-  ok(L('نُشر: wraps = ${post.readerCount} · signature = ${short(post.signature!)}',
+  ok(L(
+      'نُشر: wraps = ${post.readerCount} · signature = ${short(post.signature!)}',
       'published: wraps = ${post.readerCount} · signature = ${short(post.signature!)}'));
 
   final anonymous = serverInstance.fetch('res_post_01', requester: 'anonymous');
   final content = unb64u(anonymous.ciphertext);
   ok(L('زائر بلا حساب قرأ المنشور (JAHR عام بطبيعته)',
       'an anonymous visitor read it (JAHR is public by design)'));
-  ok(L('التحقق من الدليل: ${await verifyPublic(envelope: post, content: content, directory: directory)}',
+  ok(L(
+      'التحقق من الدليل: ${await verifyPublic(envelope: post, content: content, directory: directory)}',
       'verified against the directory: ${await verifyPublic(envelope: post, content: content, directory: directory)}'));
 
   final tampered = Uint8List.fromList([...content, 0x21]);
-  blocked(L('محتوى معدَّل → التحقق: ${await verifyPublic(envelope: post, content: tampered, directory: directory)}',
+  blocked(L(
+      'محتوى معدَّل → التحقق: ${await verifyPublic(envelope: post, content: tampered, directory: directory)}',
       'tampered content → verify: ${await verifyPublic(envelope: post, content: tampered, directory: directory)}'));
 
   // the trap: verifying with a key shipped in the payload
@@ -315,7 +332,8 @@ Future<void> main(List<String> args) async {
     resourceId: 'res_post_02',
     ownerId: ali.id, // claims to be Ali
     owner: attacker, // but signs with an attacker key
-    content: utf8b(L('أنا علي، وحسابك تم اختراقه', 'I am Ali, your account was compromised')),
+    content: utf8b(L('أنا علي، وحسابك تم اختراقه',
+        'I am Ali, your account was compromised')),
   );
   final forgedContent = unb64u(forged.ciphertext);
   final selfCheck = await verifyWithPayloadKey(
@@ -327,7 +345,8 @@ Future<void> main(List<String> args) async {
       'forgery: the content claims to be Ali, signed with the attacker key'));
   blocked(L('تحقّق بالمفتاح المرفق مع الحمولة → ${red('$selfCheck')}  ← الفخ',
       'verify with the key shipped in the payload → ${red('$selfCheck')}  ← the trap'));
-  ok(L('تحقّق بالدليل الموثوق → ${await verifyPublic(envelope: forged, content: forgedContent, directory: directory)}  ← الدفاع',
+  ok(L(
+      'تحقّق بالدليل الموثوق → ${await verifyPublic(envelope: forged, content: forgedContent, directory: directory)}  ← الدفاع',
       'verify against the trusted directory → ${await verifyPublic(envelope: forged, content: forgedContent, directory: directory)}  ← the defence'));
   info(L('لهذا لا يُقبل مفتاح من الحمولة أبداً — spec/SPEC.md §7',
       'that is why a key from the payload is never accepted — spec/SPEC.md §7'));
@@ -368,12 +387,15 @@ Future<void> main(List<String> args) async {
       'the server knew: who, for whom, when, how big, which domain'));
   ok(L('الخادم لم يعرف: حرفاً واحداً من المحتوى',
       'the server did not know: a single character of the content'));
-  info(L('تفويضات ناجحة: ${serverInstance.authorizations} · مرفوضة: ${serverInstance.denials}',
+  info(L(
+      'تفويضات ناجحة: ${serverInstance.authorizations} · مرفوضة: ${serverInstance.denials}',
       'authorizations granted: ${serverInstance.authorizations} · denied: ${serverInstance.denials}'));
   stdout.writeln();
   stdout.writeln(cyan('─' * 68));
-  stdout.writeln('  ${bold(L('نفس الظرف في كل المشاهد:', 'One envelope in every scene:'))} '
+  stdout.writeln(
+      '  ${bold(L('نفس الظرف في كل المشاهد:', 'One envelope in every scene:'))} '
       'ciphertext + nonce + wraps[] + signature?');
-  stdout.writeln('  ${dim(L('خزنة=1 · HOSN=2 · SAMAM=1+N · JAHR=0+توقيع', 'vault=1 · HOSN=2 · SAMAM=1+N · JAHR=0+sig'))}');
+  stdout.writeln(
+      '  ${dim(L('خزنة=1 · HOSN=2 · SAMAM=1+N · JAHR=0+توقيع', 'vault=1 · HOSN=2 · SAMAM=1+N · JAHR=0+sig'))}');
   stdout.writeln(cyan('─' * 68));
 }

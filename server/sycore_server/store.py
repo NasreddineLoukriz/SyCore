@@ -10,6 +10,7 @@ If a line of this file ever needs a key, the design has already failed.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -18,6 +19,11 @@ from pathlib import Path
 from typing import Any, Iterator
 
 CLEARANCES = ("E2EE", "PLAIN", "JAHR")
+
+# SPEC §1. The separator `|` is intentionally absent: it is the field delimiter
+# used by the associated data, so an identifier containing it would be
+# ambiguous.
+IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -92,6 +98,22 @@ class StoreError(Exception):
         self.status = status
 
 
+class _Reject(Exception):
+    """Abort a write transaction, then record the refusal outside it."""
+
+    def __init__(self, error: StoreError, detail: str) -> None:
+        super().__init__(error.code)
+        self.error = error
+        self.detail = detail
+
+
+def check_identifier(name: str, value: Any) -> str:
+    """Reject anything outside SPEC §1 before it reaches the database."""
+    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+        raise StoreError("invalid_identifier", 422)
+    return value
+
+
 def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -99,7 +121,8 @@ def now() -> str:
 class Store:
     def __init__(self, path: str | Path = ":memory:") -> None:
         self.path = str(path)
-        self._lock = threading.Lock()
+        # Re-entrant: audit helpers may run inside a transaction.
+        self._lock = threading.RLock()
         # Keep one shared in-memory database alive; on disk, open per call.
         self._mem: sqlite3.Connection | None = None
         self._init()
@@ -110,13 +133,21 @@ class Store:
         if self.path == ":memory:":
             assert self._mem is not None
             with self._lock:
-                yield self._mem
+                try:
+                    yield self._mem
+                    self._mem.commit()
+                except Exception:
+                    self._mem.rollback()
+                    raise
             return
         c = sqlite3.connect(self.path, timeout=5)
         c.row_factory = sqlite3.Row
         try:
             yield c
             c.commit()
+        except Exception:
+            c.rollback()
+            raise
         finally:
             c.close()
 
@@ -130,17 +161,25 @@ class Store:
         with self.conn() as c:
             c.executescript(SCHEMA)
 
+    def _audit(self, c: sqlite3.Connection, actor: str, action: str,
+               resource_id: str | None = None,
+               detail: str | None = None) -> None:
+        c.execute(
+            "INSERT INTO audit (at, actor, action, resource_id, detail)"
+            " VALUES (?,?,?,?,?)",
+            (now(), actor or "anonymous", action, resource_id, detail),
+        )
+
     def audit(self, actor: str, action: str, resource_id: str | None = None,
               detail: str | None = None) -> None:
         with self.conn() as c:
-            c.execute(
-                "INSERT INTO audit (at, actor, action, resource_id, detail)"
-                " VALUES (?,?,?,?,?)",
-                (now(), actor or "anonymous", action, resource_id, detail),
-            )
+            self._audit(c, actor, action, resource_id, detail)
 
     # ── identities: the trusted public-key directory (SPEC §7) ──
     def put_identity(self, user_id: str, dh_pub: str, sign_pub: str) -> dict[str, Any]:
+        check_identifier("user_id", user_id)
+        if not dh_pub or not sign_pub:
+            raise StoreError("invalid_identity", 422)
         with self.conn() as c:
             row = c.execute(
                 "SELECT * FROM identities WHERE user_id = ?", (user_id,)
@@ -159,6 +198,7 @@ class Store:
                 "created_at": now()}
 
     def get_identity(self, user_id: str) -> dict[str, Any] | None:
+        check_identifier("user_id", user_id)
         with self.conn() as c:
             row = c.execute(
                 "SELECT * FROM identities WHERE user_id = ?", (user_id,)
@@ -185,7 +225,10 @@ class Store:
         if clearance not in CLEARANCES:
             raise StoreError("invalid_clearance", 422)
 
-        rid = envelope["id"]
+        rid = check_identifier("id", envelope["id"])
+        check_identifier("project_id", project_id)
+        check_identifier("domain", domain)
+        check_identifier("owner_id", envelope["owner_id"])
         version = int(envelope["version"])
         wraps = envelope.get("wraps") or []
         nonce = envelope.get("nonce") or ""
@@ -195,6 +238,9 @@ class Store:
         # Shape checks only. The server never looks inside `ct`.
         if not rid or not ciphertext:
             raise StoreError("invalid_envelope", 422)
+
+        for w in wraps:
+            check_identifier("wrap.to", w.get("to"))
 
         if clearance == "E2EE":
             if len(nonce) < 12 or not wraps:
@@ -208,67 +254,88 @@ class Store:
             if wraps:
                 raise StoreError("invalid_envelope", 422)
 
-        with self.conn() as c:
-            # TOFU: the first clearance seen for a domain is the only one.
-            pol = c.execute(
-                "SELECT clearance FROM policies WHERE project_id = ? AND domain = ?",
-                (project_id, domain),
-            ).fetchone()
-            if pol is None:
-                c.execute(
-                    "INSERT INTO projects (project_id, name, created_at)"
-                    " VALUES (?,?,?) ON CONFLICT(project_id) DO NOTHING",
-                    (project_id, project_id, now()),
-                )
-                c.execute(
-                    "INSERT INTO policies (project_id, domain, clearance, created_at)"
-                    " VALUES (?,?,?,?)",
-                    (project_id, domain, clearance, now()),
-                )
-            elif pol["clearance"] != clearance:
-                self.audit(actor, "write.rejected", rid, "clearance_mismatch")
-                raise StoreError("data_poisoning_rejected", 422)
+        try:
+            with self.conn() as c:
+                # Serialise the read-then-write on disk. Without this, two
+                # writers can both observe `prev` and both succeed.
+                if self.path != ":memory:":
+                    c.execute("BEGIN IMMEDIATE")
 
-            prev = c.execute(
-                "SELECT version, owner_id FROM resources WHERE id = ?", (rid,)
-            ).fetchone()
-            if prev is None:
-                if version != 1:
-                    raise StoreError("version_conflict", 409)
-            else:
-                if prev["owner_id"] != envelope["owner_id"]:
-                    raise StoreError("owner_mismatch", 403)
-                if version != prev["version"] + 1:
-                    self.audit(actor, "write.rejected", rid, "version_conflict")
-                    raise StoreError("version_conflict", 409)
-                c.execute("DELETE FROM wraps WHERE resource_id = ?", (rid,))
+                # TOFU: the first clearance seen for a domain is the only one.
+                pol = c.execute(
+                    "SELECT clearance FROM policies WHERE project_id = ? AND domain = ?",
+                    (project_id, domain),
+                ).fetchone()
+                if pol is None:
+                    c.execute(
+                        "INSERT INTO projects (project_id, name, created_at)"
+                        " VALUES (?,?,?) ON CONFLICT(project_id) DO NOTHING",
+                        (project_id, project_id, now()),
+                    )
+                    c.execute(
+                        "INSERT INTO policies (project_id, domain, clearance, created_at)"
+                        " VALUES (?,?,?,?)",
+                        (project_id, domain, clearance, now()),
+                    )
+                elif pol["clearance"] != clearance:
+                    raise _Reject(
+                        StoreError("data_poisoning_rejected", 422),
+                        "clearance_mismatch",
+                    )
 
-            c.execute(
-                """
-                INSERT INTO resources
-                    (id, project_id, domain, owner_id, version, alg, nonce,
-                     ciphertext, signature, created_at, updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET
-                    version    = excluded.version,
-                    alg        = excluded.alg,
-                    nonce      = excluded.nonce,
-                    ciphertext = excluded.ciphertext,
-                    signature  = excluded.signature,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    rid, project_id, domain, envelope["owner_id"], version,
-                    envelope.get("alg", "A256GCM"), nonce, ciphertext,
-                    signature, now(), now(),
-                ),
-            )
-            for w in wraps:
+                prev = c.execute(
+                    "SELECT version, owner_id, project_id, domain FROM resources"
+                    " WHERE id = ?",
+                    (rid,),
+                ).fetchone()
+                if prev is None:
+                    if version != 1:
+                        raise _Reject(StoreError("version_conflict", 409),
+                                      "version_conflict")
+                else:
+                    if prev["owner_id"] != envelope["owner_id"]:
+                        raise _Reject(StoreError("owner_mismatch", 403),
+                                      "owner_mismatch")
+                    # A resource id belongs to one project/domain for its
+                    # lifetime. Reusing it elsewhere would silently overwrite
+                    # another row.
+                    if prev["project_id"] != project_id or prev["domain"] != domain:
+                        raise _Reject(StoreError("id_conflict", 409),
+                                      "id_conflict")
+                    if version != prev["version"] + 1:
+                        raise _Reject(StoreError("version_conflict", 409),
+                                      "version_conflict")
+                    c.execute("DELETE FROM wraps WHERE resource_id = ?", (rid,))
+
                 c.execute(
-                    "INSERT INTO wraps (resource_id, recipient_id, kind, epk, nonce, ct)"
-                    " VALUES (?,?,?,?,?,?)",
-                    (rid, w["to"], w["kind"], w["epk"], w["nonce"], w["ct"]),
+                    """
+                    INSERT INTO resources
+                        (id, project_id, domain, owner_id, version, alg, nonce,
+                         ciphertext, signature, created_at, updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        version    = excluded.version,
+                        alg        = excluded.alg,
+                        nonce      = excluded.nonce,
+                        ciphertext = excluded.ciphertext,
+                        signature  = excluded.signature,
+                        updated_at = excluded.updated_at
+                    """,
+                    (
+                        rid, project_id, domain, envelope["owner_id"], version,
+                        envelope.get("alg", "A256GCM"), nonce, ciphertext,
+                        signature, now(), now(),
+                    ),
                 )
+                for w in wraps:
+                    c.execute(
+                        "INSERT INTO wraps (resource_id, recipient_id, kind, epk, nonce, ct)"
+                        " VALUES (?,?,?,?,?,?)",
+                        (rid, w["to"], w["kind"], w["epk"], w["nonce"], w["ct"]),
+                    )
+        except _Reject as reject:
+            self.audit(actor, "write.rejected", rid, reject.detail)
+            raise reject.error from None
 
         self.audit(actor, "resource.put", rid, f"{domain}/v{version}")
         return self.get_resource(rid, requester=actor, enforce=False)
@@ -298,17 +365,23 @@ class Store:
         }
 
     def get_resource(self, rid: str, *, requester: str, enforce: bool = True) -> dict[str, Any]:
+        check_identifier("resource_id", rid)
+        denied = False
+        env: dict[str, Any] | None = None
         with self.conn() as c:
             row = c.execute("SELECT * FROM resources WHERE id = ?", (rid,)).fetchone()
             if row is None:
                 raise StoreError("not_found", 404)
 
             if enforce and not self._may_read(c, row, requester):
-                self.audit(requester, "read.denied", rid)
-                raise StoreError("forbidden", 403)
+                denied = True
+            else:
+                env = self._envelope(c, row)
 
-            env = self._envelope(c, row)
-
+        if denied:
+            self.audit(requester, "read.denied", rid)
+            raise StoreError("forbidden", 403)
+        assert env is not None
         if enforce:
             self.audit(requester, "resource.get", rid)
         return env
@@ -338,6 +411,11 @@ class Store:
     def list_resources(
         self, *, project_id: str, domain: str | None, requester: str
     ) -> list[dict[str, Any]]:
+        check_identifier("project_id", project_id)
+        if domain is not None:
+            check_identifier("domain", domain)
+        if requester:
+            check_identifier("requester", requester)
         sql = "SELECT * FROM resources WHERE project_id = ?"
         args: list[Any] = [project_id]
         if domain is not None:
@@ -369,6 +447,8 @@ class Store:
         return out
 
     def policy(self, project_id: str, domain: str) -> str | None:
+        check_identifier("project_id", project_id)
+        check_identifier("domain", domain)
         with self.conn() as c:
             return self._policy(c, project_id, domain)
 

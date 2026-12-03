@@ -2,7 +2,7 @@ name: sycore_client
 description: >-
   SYCORE SDK: encrypted storage over a blind server. Vault, HOSN, SAMAM, JAHR
   behind one Dart API.
-version: 0.1.0
+version: 0.1.0-alpha.1
 publish_to: none
 
 environment:

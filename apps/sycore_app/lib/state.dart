@@ -120,8 +120,7 @@ class AppState extends ChangeNotifier {
         await sdk.login(
             userId: userId, password: password, deviceId: others.first);
         await sdk.addDevice(deviceId: device, password: password);
-        return sdk.login(
-            userId: userId, password: password, deviceId: device);
+        return sdk.login(userId: userId, password: password, deviceId: device);
       }
     });
     account = ok;
@@ -138,6 +137,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshHealth() => ping();
 
+  @override
+  void dispose() {
+    sdk.close();
+    super.dispose();
+  }
+
   /// A refusal, as a translation key plus its values.
   (String, Map<String, Object?>) describe(Object e) {
     if (e is SycoreApiException) {
@@ -150,6 +155,9 @@ class AppState extends ChangeNotifier {
         'key_conflict' => ('err_key_conflict', const {}),
         'unauthenticated' => ('err_unauthenticated', const {}),
         'invalid_envelope' => ('err_invalid_envelope', const {}),
+        'invalid_identifier' => ('err_invalid_envelope', const {}),
+        'id_conflict' => ('err_version_conflict', const {}),
+        'payload_too_large' => ('err_invalid_envelope', const {}),
         _ => ('err_api', {'status': e.status, 'code': e.code}),
       };
     }
@@ -160,6 +168,7 @@ class AppState extends ChangeNotifier {
         'identity_mismatch' => ('err_identity_mismatch', const {}),
         'locked' => ('err_locked', const {}),
         'unknown_group' => ('err_unknown_group', const {}),
+        'invalid_id' => ('err_invalid_envelope', const {}),
         _ => (e.message ?? e.code, const {}),
       };
     }

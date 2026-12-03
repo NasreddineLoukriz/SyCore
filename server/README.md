@@ -20,10 +20,15 @@ fresh local vaults, same passphrase.
 | `POST` | `/v1/resources` | store a sealed envelope |
 | `GET` | `/v1/resources/{resource_id}` | fetch one row, authorised by metadata |
 | `GET` | `/v1/resources?project_id=…&domain=…` | list metadata (the inbox) |
-| `GET` | `/v1/audit` | what was done, and what was refused |
+| `GET` | `/v1/audit` | what was done, and what was refused (requires a user) |
 
 Plus `GET /health`, which is not part of the API surface: it reports
 `crypto_lines: 0` and the row counts.
+
+Every identifier must match `^[A-Za-z0-9_-]{1,64}$`; anything else is
+`422 invalid_identifier`. A `resource_id` is globally unique and its
+`project_id`, `domain` and `owner_id` are fixed by the first write. Reusing the
+id elsewhere is `409 id_conflict`, not a silent move.
 
 ## Authorisation, in one paragraph
 
@@ -40,9 +45,13 @@ The server also refuses, and records the refusal in `audit`:
 | a non-reader fetches a row | `403 forbidden` |
 | a non-owner writes a row | `403 not_owner` |
 | a stale `version` | `409 version_conflict` |
+| reusing an id in another project/domain | `409 id_conflict` |
+| an invalid identifier | `422 invalid_identifier` |
 | `PLAIN` inside an `E2EE` domain | `422 data_poisoning_rejected` |
 | `JAHR` without a signature, or with wraps | `422 invalid_envelope` |
 | the same user id with different keys | `409 key_conflict` |
+| an anonymous audit read | `401 unauthenticated` |
+| a body over 8 MiB | `413 payload_too_large` |
 
 The first clearance seen for a project/domain is the only one it will accept
 afterwards (trust-on-first-use, SPEC §5).
@@ -61,13 +70,14 @@ the server does with a name*, not *who is behind the name*. This is stated in
 ## Tests
 
 ```bash
-./.venv/bin/python -m pytest -q       # 10 tests
+./.venv/bin/python -m pytest -q       # 14 tests
 ```
 
-They cover the identity directory and `key_conflict`, read authorisation,
-owner-only writes, optimistic versioning, TOFU, JAHR signatures and anonymous
-reads, listing that never returns content, audit refusals — and a scan that
-proves the package source contains no cryptography.
+They cover the identity directory and `key_conflict`, identifier validation,
+read authorisation, owner-only writes, optimistic versioning and id
+immutability, TOFU, JAHR signatures and anonymous reads, listing that never
+returns content, audit refusals, the in-memory store, request limits — and a
+scan that proves the package source contains no cryptography.
 
 ## Storage
 

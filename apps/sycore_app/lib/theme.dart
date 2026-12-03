@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A quiet, paper-like surface: warm off-white, ink text, one pine accent.
 ///

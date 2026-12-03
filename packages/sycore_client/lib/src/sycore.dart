@@ -155,7 +155,8 @@ class SyCore {
     required Uri server,
     VaultStore? store,
     String namespace = 'default',
-  })  : _api = Api(server),
+    Api? api,
+  })  : _api = api ?? Api(server),
         _store = store ?? FileVaultStore(namespace: namespace);
 
   final Api _api;
@@ -183,8 +184,11 @@ class SyCore {
     required String password,
     String deviceId = 'laptop',
   }) async {
+    _checkId('userId', userId);
+    _checkId('deviceId', deviceId);
     if (await _store.read(_accountKey(userId, deviceId)) != null) {
-      throw SycoreException('device_exists', '$userId@$deviceId already has a vault');
+      throw SycoreException(
+          'device_exists', '$userId@$deviceId already has a vault');
     }
 
     final seed = core.randomBytes(32);
@@ -217,6 +221,8 @@ class SyCore {
     required String password,
     String deviceId = 'laptop',
   }) async {
+    _checkId('userId', userId);
+    _checkId('deviceId', deviceId);
     final record = await _store.read(_accountKey(userId, deviceId));
     if (record == null) {
       throw SycoreException(
@@ -285,6 +291,7 @@ class SyCore {
     required String deviceId,
     required String password,
   }) async {
+    _checkId('deviceId', deviceId);
     final a = _require();
     final vault = await core.Vault.create(
       password: password,
@@ -343,11 +350,17 @@ class SyCore {
   core.Vault _vaultFrom(Map<String, dynamic> record) {
     final v = record['vault'] as Map<String, dynamic>;
     final kdf = v['kdf'] as Map<String, dynamic>;
+    final params = core.Argon2Params(
+      t: (kdf['t'] as int?) ?? 3,
+      m: (kdf['m'] as int?) ?? 65536,
+      p: (kdf['p'] as int?) ?? 4,
+    );
     return core.Vault(
       deviceId: v['device_id'] as String,
       salt: core.unb64u(kdf['salt'] as String),
       nonce: core.unb64u(v['nonce'] as String),
       wrappedVk: core.unb64u(v['wrapped_vk'] as String),
+      params: params,
     );
   }
 
@@ -426,8 +439,20 @@ class SyCore {
   Uint8List _localAad(String user, String kind) =>
       core.utf8b('sycore/v1|local|$user|$kind');
 
-  String _newId(String prefix) =>
-      '${prefix}_${core.b64u(core.randomBytes(9)).replaceAll('-', 'x').replaceAll('_', 'y')}';
+  void _checkId(String name, String value) {
+    if (!core.validId(value)) {
+      throw SycoreException(
+        'invalid_id',
+        '$name must match ^[A-Za-z0-9_-]{1,64}\$',
+      );
+    }
+  }
+
+  String _newId(String prefix, {String? tag}) {
+    final entropy = core.b64u(core.randomBytes(9));
+    final id = tag == null ? '${prefix}_$entropy' : '${prefix}_${tag}_$entropy';
+    return id.length <= 64 ? id : id.substring(0, 64);
+  }
 }
 
 /// Small helper so the file layout stays in one place.
@@ -501,6 +526,10 @@ class HosnFeature {
     String? resourceId,
   }) async {
     final a = _s._require();
+    _s._checkId('to', to);
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
+    if (resourceId != null) _s._checkId('resourceId', resourceId);
     final recipient = await _s._recipient(to);
     final env = await core.seal(
       projectId: project,
@@ -526,6 +555,8 @@ class HosnFeature {
     required String domain,
   }) async {
     final a = _s._require();
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
     final j = await _s._api.getJson(
       '/v1/resources',
       as: a.userId,
@@ -574,6 +605,12 @@ class SamamFeature {
     required List<String> members,
   }) async {
     final a = _s._require();
+    _s._checkId('groupId', id);
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
+    for (final m in members) {
+      _s._checkId('member', m);
+    }
     final keys = <String, String>{};
     for (final m in {a.userId, ...members}) {
       keys[m] = core.b64u((await _s._recipient(m)).dhPublic);
@@ -590,6 +627,7 @@ class SamamFeature {
   }
 
   Future<GroupInfo> get(String id) async {
+    _s._checkId('groupId', id);
     final a = _s._require();
     final record = await _s._store.read('groups/${a.userId}/$id');
     if (record == null) {
@@ -605,6 +643,7 @@ class SamamFeature {
   }
 
   Future<GroupInfo> addMember(String groupId, String userId) async {
+    _s._checkId('member', userId);
     final info = await get(groupId);
     final key = core.b64u((await _s._recipient(userId)).dhPublic);
     final next = info.copyWith(
@@ -617,6 +656,7 @@ class SamamFeature {
 
   /// Remove a member and rotate: they keep the past, not the future.
   Future<GroupInfo> removeMember(String groupId, String userId) async {
+    _s._checkId('member', userId);
     final info = await get(groupId);
     if (!info.members.containsKey(userId)) {
       throw SycoreException('not_a_member', userId);
@@ -636,12 +676,14 @@ class SamamFeature {
     String? resourceId,
   }) async {
     final a = _s._require();
+    if (resourceId != null) _s._checkId('resourceId', resourceId);
     final info = await get(groupId);
     final key = await _keyOf(info);
+    final tag = await core.shortHash(info.id);
     final env = await core.seal(
       projectId: info.projectId,
       domain: info.domain,
-      resourceId: resourceId ?? _s._newId('msg'),
+      resourceId: resourceId ?? _s._newId('msg', tag: tag),
       ownerId: a.userId,
       vaultKey: a.vaultKey,
       owner: a.identity,
@@ -671,9 +713,14 @@ class SamamFeature {
     final all = (j['resources'] as List)
         .map((e) => ResourceMeta.fromJson(e as Map<String, dynamic>))
         .toList();
-    // The server cannot tag rows with a group (that would be a second index it
-    // must understand); the client filters by readership.
-    return all.where((r) => r.readableBy(a.userId) && !r.signed).toList();
+    // A group message carries `msg_<tag>_<random>`, where `tag` is derived
+    // locally from the group id. The server never learns what a group is; the
+    // client can still separate two groups that share a project and a domain.
+    final prefix = 'msg_${await core.shortHash(info.id)}_';
+    return all
+        .where((r) =>
+            r.id.startsWith(prefix) && r.readableBy(a.userId) && !r.signed)
+        .toList();
   }
 
   /// Open a group message; works as owner (vault wrap) or member (X25519 wrap).
@@ -736,6 +783,9 @@ class JahrFeature {
     String? resourceId,
   }) async {
     final a = _s._require();
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
+    if (resourceId != null) _s._checkId('resourceId', resourceId);
     final env = await core.publishPublic(
       projectId: project,
       domain: domain,
@@ -762,6 +812,8 @@ class JahrFeature {
     required String project,
     required String domain,
   }) async {
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
     final j = await _s._api.getJson(
       '/v1/resources',
       query: {'project_id': project, 'domain': domain},
@@ -780,7 +832,8 @@ class JahrFeature {
     final content = core.unb64u(env.ciphertext);
 
     if (env.signature == null) {
-      return JahrCheck(verified: false, signer: env.ownerId, reason: 'not_public');
+      return JahrCheck(
+          verified: false, signer: env.ownerId, reason: 'not_public');
     }
 
     final directory = core.IdentityDirectory();
@@ -827,7 +880,11 @@ class OperatorFeature {
   Future<Map<String, dynamic>> health() => _s._api.getJson('/health');
 
   Future<List<Map<String, dynamic>>> audit({int limit = 50}) async {
-    final j = await _s._api.getJson('/v1/audit', query: {'limit': '$limit'});
+    final j = await _s._api.getJson(
+      '/v1/audit',
+      as: _s.me?.userId,
+      query: {'limit': '$limit'},
+    );
     return (j['entries'] as List).cast<Map<String, dynamic>>();
   }
 
@@ -840,7 +897,10 @@ class OperatorFeature {
     String? domain,
     String? as,
   }) async {
-    final j = await _s._api.getJson('/v1/resources', as: as ?? _s.me?.userId, query: {
+    _s._checkId('project', project);
+    if (domain != null) _s._checkId('domain', domain);
+    final j =
+        await _s._api.getJson('/v1/resources', as: as ?? _s.me?.userId, query: {
       'project_id': project,
       if (domain != null) 'domain': domain,
     });
@@ -851,6 +911,8 @@ class OperatorFeature {
 
   /// What the policies table says about a domain.
   Future<String?> policy(String project, String domain) async {
+    _s._checkId('project', project);
+    _s._checkId('domain', domain);
     final j = await _s._api.getJson(
       '/v1/resources',
       query: {'project_id': project, 'domain': domain},
@@ -864,5 +926,7 @@ class OperatorFeature {
 /// `abcd…wxyz` — never print a whole key on a screen.
 String _short(List<int> bytes, [int n = 6]) {
   final s = core.b64u(bytes);
-  return s.length <= n * 2 ? s : '${s.substring(0, n)}…${s.substring(s.length - n)}';
+  return s.length <= n * 2
+      ? s
+      : '${s.substring(0, n)}…${s.substring(s.length - n)}';
 }

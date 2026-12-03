@@ -20,14 +20,16 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import FastAPI, Header, Query, Request
+from fastapi import FastAPI, Header, Path, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .store import Store, StoreError
+from .store import IDENTIFIER, Store, StoreError
 
 DB_PATH = "sycore.db"
+IDENTIFIER_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+MAX_BODY_BYTES = 8 * 1024 * 1024
 
 app = FastAPI(
     title="SYCORE v1",
@@ -45,6 +47,18 @@ app.add_middleware(
 store = Store(DB_PATH)
 
 
+# ── request size: reject before a large body is buffered ─────────
+@app.middleware("http")
+async def limit_body(request: Request, call_next):
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        return JSONResponse(
+            status_code=413,
+            content={"error": {"code": "payload_too_large"}},
+        )
+    return await call_next(request)
+
+
 # ── errors: one shape, no stack traces, no hints ─────────────────
 @app.exception_handler(StoreError)
 async def store_error_handler(_: Request, exc: StoreError) -> JSONResponse:
@@ -55,30 +69,30 @@ async def store_error_handler(_: Request, exc: StoreError) -> JSONResponse:
 
 
 class IdentityIn(BaseModel):
-    user_id: str = Field(min_length=1, max_length=128)
+    user_id: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
     dh_pub: str = Field(min_length=1, max_length=256)
     sign_pub: str = Field(min_length=1, max_length=256)
 
 
 class WrapIn(BaseModel):
-    to: str
+    to: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
     kind: Literal["owner", "recipient"]
-    epk: str
-    nonce: str
-    ct: str
+    epk: str = Field(min_length=1, max_length=128)
+    nonce: str = Field(min_length=1, max_length=64)
+    ct: str = Field(min_length=1, max_length=1024)
 
 
 class EnvelopeIn(BaseModel):
-    id: str = Field(min_length=1, max_length=128)
-    project_id: str = Field(min_length=1, max_length=128)
-    domain: str = Field(min_length=1, max_length=128)
-    owner_id: str
+    id: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
+    project_id: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
+    domain: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
+    owner_id: str = Field(min_length=1, max_length=64, pattern=IDENTIFIER_PATTERN)
     version: int = Field(ge=1)
-    nonce: str = ""
-    ciphertext: str = ""
-    wraps: list[WrapIn] = Field(default_factory=list)
-    signature: str | None = None
-    alg: str = "A256GCM"
+    nonce: str = Field(default="", max_length=64)
+    ciphertext: str = Field(default="", max_length=4_194_304)
+    wraps: list[WrapIn] = Field(default_factory=list, max_length=512)
+    signature: str | None = Field(default=None, max_length=256)
+    alg: str = Field(default="A256GCM", max_length=32)
 
 
 class PutIn(BaseModel):
@@ -88,6 +102,13 @@ class PutIn(BaseModel):
 
 def actor_of(user: str | None) -> str:
     return (user or "").strip()
+
+
+def require_actor(user: str | None) -> str:
+    actor = actor_of(user)
+    if not actor or not IDENTIFIER.fullmatch(actor):
+        raise StoreError("unauthenticated", 401)
+    return actor
 
 
 # ── 1. identities ───────────────────────────────────────────────
@@ -111,9 +132,7 @@ def put_resource(
     body: PutIn,
     x_sycore_user: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    actor = actor_of(x_sycore_user)
-    if not actor:
-        raise StoreError("unauthenticated", 401)
+    actor = require_actor(x_sycore_user)
     if actor != body.envelope.owner_id:
         raise StoreError("not_owner", 403)
 
@@ -130,14 +149,19 @@ def put_resource(
 # ── 5. list metadata (declared before /{id} so the path wins) ────
 @app.get("/v1/resources")
 def list_resources(
-    project_id: str = Query(min_length=1),
-    domain: str | None = None,
+    project_id: str = Query(min_length=1, max_length=64,
+                            pattern=IDENTIFIER_PATTERN),
+    domain: str | None = Query(default=None, min_length=1, max_length=64,
+                               pattern=IDENTIFIER_PATTERN),
     x_sycore_user: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    requester = actor_of(x_sycore_user)
+    if requester:
+        require_actor(requester)
     rows = store.list_resources(
         project_id=project_id,
         domain=domain,
-        requester=actor_of(x_sycore_user),
+        requester=requester,
     )
     return {
         "project_id": project_id,
@@ -151,16 +175,25 @@ def list_resources(
 # ── 4. fetch one row ────────────────────────────────────────────
 @app.get("/v1/resources/{resource_id}")
 def get_resource(
-    resource_id: str,
+    resource_id: str = Path(min_length=1, max_length=64,
+                            pattern=IDENTIFIER_PATTERN),
     x_sycore_user: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    return store.get_resource(resource_id, requester=actor_of(x_sycore_user))
+    requester = actor_of(x_sycore_user)
+    if requester:
+        require_actor(requester)
+    return store.get_resource(resource_id, requester=requester)
 
 
 # ── 6. audit ────────────────────────────────────────────────────
 @app.get("/v1/audit")
-def audit(limit: int = Query(default=50, ge=1, le=500)) -> dict[str, Any]:
-    return {"count": len(store.audit_tail(limit)), "entries": store.audit_tail(limit)}
+def audit(
+    limit: int = Query(default=50, ge=1, le=500),
+    x_sycore_user: str | None = Header(default=None),
+) -> dict[str, Any]:
+    require_actor(x_sycore_user)
+    entries = store.audit_tail(limit)
+    return {"count": len(entries), "entries": entries}
 
 
 # ── health: not part of the API surface ─────────────────────────

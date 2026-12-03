@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sycore_client/sycore_client.dart';
 import 'package:sycore_core/sycore_core.dart' as core;
 

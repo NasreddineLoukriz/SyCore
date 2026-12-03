@@ -1,7 +1,8 @@
 /// SYCORE wire format v1 — client-side envelope encryption.
 ///
-/// The server stores sealed boxes and a recipient list. It cannot read the
-/// content and cannot be made to.
+/// The server stores sealed boxes and a recipient list. It is designed so that
+/// it cannot read the content it stores; it can still deny service, replay rows,
+/// or lie about the identity directory (see THREAT_MODEL.md).
 library;
 
 export 'src/blind_server.dart';

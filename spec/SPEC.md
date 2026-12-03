@@ -15,6 +15,10 @@ The server is **blind**: it stores `ciphertext`, `nonce`, `wraps[]` and
 
 - All identifiers (`project_id`, `domain`, `resource_id`, `owner_id`,
   `recipient_id`, `device_id`) MUST match `^[A-Za-z0-9_-]{1,64}$`.
+  The server MUST reject anything else with `422 invalid_identifier`.
+- `resource_id` is globally unique. The first write fixes its `project_id`,
+  `domain` and `owner_id`; a later write to the same id with different values
+  MUST be rejected with `409 id_conflict`.
 - Binary values on the wire are **base64url without padding** (RFC 4648 §5).
 - Integers are decimal ASCII, no leading zeros, no sign.
 - Strings are UTF-8, normalized to NFC.
@@ -217,9 +221,12 @@ verifying anything and MUST be considered non-conformant.
 ## 8. Versions and conflicts
 
 - `create` sets `version = 1`.
-- `update` carries `base_version`. The server accepts only if
-  `base_version == current.version`, then stores `version + 1`.
-- Otherwise the server returns `409 version_conflict` with the current version.
+- An update carries the **next** version, `current.version + 1`.
+- The server accepts the write only when the stored row is at
+  `version - 1`. It performs the read and the write in one locked transaction,
+  so two concurrent updates cannot both succeed.
+- Otherwise the server returns `409 version_conflict` and leaves the row
+  unchanged.
 - The client MUST NOT auto-merge in v1. It re-fetches and re-applies.
 
 ---

@@ -119,14 +119,14 @@ packages:
       path: "../packages/sycore_client"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.0-alpha.1"
   sycore_core:
     dependency: "direct main"
     description:
       path: "../packages/sycore_core"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.0-alpha.1"
   term_glyph:
     dependency: transitive
     description:

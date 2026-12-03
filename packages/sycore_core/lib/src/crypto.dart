@@ -23,7 +23,8 @@ class Argon2Params {
   /// Parallelism.
   final int p;
 
-  Map<String, Object> toJson() => {'alg': 'argon2id', 'v': 19, 't': t, 'm': m, 'p': p};
+  Map<String, Object> toJson() =>
+      {'alg': 'argon2id', 'v': 19, 't': t, 'm': m, 'p': p};
 }
 
 final Random _rng = Random.secure();
@@ -133,7 +134,22 @@ class SycoreCryptoException implements Exception {
 String b64u(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 
 /// Decode base64url, padding optional.
-Uint8List unb64u(String s) => Uint8List.fromList(base64Url.decode(base64Url.normalize(s)));
+Uint8List unb64u(String s) =>
+    Uint8List.fromList(base64Url.decode(base64Url.normalize(s)));
+
+/// SPEC §1 identifiers. `|` is the AAD delimiter and must never appear here.
+final RegExp _identifier = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+
+bool validId(String value) => _identifier.hasMatch(value);
+
+/// A short, stable, base64url tag derived from a string.
+///
+/// Used to namespace client-side resource ids without teaching the server what
+/// a group is (e.g. `msg_<tag>_<random>` for a SAMAM timeline).
+Future<String> shortHash(String value, {int bytes = 8}) async {
+  final h = await Sha256().hash(utf8b(value));
+  return b64u(h.bytes.sublist(0, bytes));
+}
 
 /// ASCII/UTF-8 bytes of a string.
 Uint8List utf8b(String s) => Uint8List.fromList(utf8.encode(s));
@@ -148,7 +164,8 @@ Uint8List aad({
   required int version,
   String recipientId = '',
 }) =>
-    utf8b('sycore/v1|$kind|$projectId|$domain|$resourceId|$ownerId|$version|$recipientId');
+    utf8b(
+        'sycore/v1|$kind|$projectId|$domain|$resourceId|$ownerId|$version|$recipientId');
 
 /// Associated data for a device vault envelope (SPEC.md §3).
 Uint8List aadVault(String deviceId) => utf8b('sycore/v1|vault|$deviceId');

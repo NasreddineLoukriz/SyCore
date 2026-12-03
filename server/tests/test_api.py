@@ -190,10 +190,72 @@ def test_audit_records_refusals(client: TestClient) -> None:
                 json={"clearance": "E2EE", "envelope": envelope("res_1", "usr_ali")})
     client.get("/v1/resources/res_1", headers={"X-Sycore-User": "usr_mona"})
 
-    entries = client.get("/v1/audit").json()["entries"]
+    entries = client.get("/v1/audit",
+                         headers={"X-Sycore-User": "usr_ali"}).json()["entries"]
     actions = {e["action"] for e in entries}
     assert "resource.put" in actions
     assert "read.denied" in actions
+
+
+def test_audit_requires_a_user(client: TestClient) -> None:
+    assert client.get("/v1/audit").status_code == 401
+    assert client.get("/v1/audit",
+                      headers={"X-Sycore-User": "a|b"}).status_code == 401
+
+
+def test_identifiers_are_validated(client: TestClient) -> None:
+    bad = client.post("/v1/identities", json={
+        "user_id": "a|b", "dh_pub": "DH", "sign_pub": "SIG"})
+    assert bad.status_code == 422
+
+    identity(client, "usr_ali")
+    h = {"X-Sycore-User": "usr_ali"}
+    body = {"clearance": "E2EE", "envelope": envelope("res_1", "usr_ali")}
+    body["envelope"]["project_id"] = "prj|other"
+    assert client.post("/v1/resources", headers=h, json=body).status_code == 422
+
+    body = {"clearance": "E2EE", "envelope": envelope("res_1", "usr_ali")}
+    body["envelope"]["wraps"][0]["to"] = "a|b"
+    assert client.post("/v1/resources", headers=h, json=body).status_code == 422
+
+
+def test_resource_id_is_immutable_across_projects(client: TestClient) -> None:
+    identity(client, "usr_ali")
+    h = {"X-Sycore-User": "usr_ali"}
+    assert client.post("/v1/resources", headers=h, json={
+        "clearance": "E2EE",
+        "envelope": envelope("res_x", "usr_ali"),
+    }).status_code == 201
+
+    other = envelope("res_x", "usr_ali", version=2, ciphertext="CT_B")
+    other["project_id"] = "prj_b"
+    other["domain"] = "finance"
+    clash = client.post("/v1/resources", headers=h, json={
+        "clearance": "E2EE", "envelope": other})
+    assert clash.status_code == 409
+    assert clash.json()["error"]["code"] == "id_conflict"
+
+    # The original row is untouched, and no orphan policy was created.
+    kept = client.get("/v1/resources/res_x", headers=h).json()
+    assert kept["project_id"] == "prj"
+    assert kept["ciphertext"] == "CT0"
+    assert client.get("/v1/resources?project_id=prj_b&domain=finance",
+                      headers=h).json()["policy"] is None
+
+    entries = client.get("/v1/audit", headers=h).json()["entries"]
+    assert any(e["detail"] == "id_conflict" for e in entries)
+
+
+def test_in_memory_store_does_not_deadlock() -> None:
+    s = Store(":memory:")
+    s.put_identity("usr_ali", "DH", "SIG")
+    first = envelope("res_1", "usr_ali")
+    s.put_resource(project_id="prj", domain="health", clearance="E2EE",
+                   envelope=first, actor="usr_ali")
+    second = envelope("res_1", "usr_ali", version=2, ciphertext="CT1")
+    s.put_resource(project_id="prj", domain="health", clearance="E2EE",
+                   envelope=second, actor="usr_ali")
+    assert s.get_resource("res_1", requester="usr_ali")["ciphertext"] == "CT1"
 
 
 def test_health_reports_zero_crypto(client: TestClient) -> None:

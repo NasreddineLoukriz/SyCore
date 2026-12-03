@@ -4,7 +4,9 @@
 
 SyCore is an end-to-end encrypted storage layer for apps. The client encrypts
 before sending; the server stores sealed boxes and a list of who may open them.
-The server cannot read the content, and it cannot be made to.
+The server is designed so that it cannot read the content it stores; it can
+still deny service, replay rows, or lie about the identity directory. See
+`THREAT_MODEL.md`.
 
 **The asymmetry is the design:** all cryptography lives in the Dart client, and
 the server contains none. A test fails the build if cryptography is added to the

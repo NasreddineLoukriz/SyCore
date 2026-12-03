@@ -1,14 +1,16 @@
 name: sycore_app
 description: SYCORE — encrypted storage you can see.
 publish_to: none
-version: 0.1.0
+version: 0.1.0-alpha.1
 
 environment:
-  sdk: ^3.6.0
+  sdk: ^3.13.0
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.12.0
+  cupertino_ui: ^1.1.7
   flutter_localizations:
     sdk: flutter
   sycore_client:

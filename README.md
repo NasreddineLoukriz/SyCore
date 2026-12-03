@@ -4,8 +4,17 @@
 
 **An open, end-to-end encrypted storage layer for apps.**
 
-The server stores sealed boxes and a list of who may open them. It cannot read
-the content, and it cannot be made to.
+> **Alpha.** This is an evaluation release, not an audited product. The server
+> is blind by construction, but the system still relies on a trust-on-first-use
+> key directory, has no forward secrecy, and exposes metadata by design. Read
+> [`SECURITY.md`](SECURITY.md), [`THREAT_MODEL.md`](THREAT_MODEL.md) and
+> [`spec/SPEC.md` §10](spec/SPEC.md) before you put anything sensitive in it.
+
+The server stores sealed boxes and a list of who may open them. It is designed
+so that it cannot read the content it stores: ciphertext, wrapped keys and
+signatures are opaque strings, and the server has no key-derivation code. It can
+still refuse service, replay old rows, or lie about the identity directory —
+see [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
 ```
 device ──AES-256-GCM──▶ ciphertext ─┐
@@ -22,12 +31,15 @@ device ◀──open with a wrapped key──────────┘
 |---|---|
 | **Wire format v1** — [`spec/SPEC.md`](spec/SPEC.md) | ✅ normative |
 | **Conformance vectors** — [`vectors/v1.json`](vectors/v1.json) | ✅ generated, CI-verified |
-| **Blind server** — [`server/`](server) | ✅ FastAPI + SQLite, 10 tests, **zero crypto** |
-| **Dart SDK** — [`packages/sycore_client`](packages/sycore_client) | ✅ `vault`, `hosn`, `samam`, `jahr`, `operator` |
+| **Blind server** — [`server/`](server) | ✅ FastAPI + SQLite, 14 tests, **zero crypto** |
+| **Dart SDK** — [`packages/sycore_client`](packages/sycore_client) | ✅ `vault`, `hosn`, `samam`, `jahr`, `operator` + 8 tests |
 | **Flutter app** — [`apps/sycore_app`](apps/sycore_app) | ✅ Linux desktop, five screens, live server |
 | **Crypto core** — [`packages/sycore_core`](packages/sycore_core) | ✅ 14 conformance tests |
 | **Walkthroughs** — [`examples/`](examples) | ✅ `client_demo.dart` (server) · `demo.dart` (offline) |
 | **Presenter's script** — [`DEMO.md`](DEMO.md) | ✅ pre-flight, scene by scene, Q&A |
+
+Current tag: **`v0.1.0-alpha.1`**. See [`CHANGELOG.md`](CHANGELOG.md) for the
+release notes and [`SECURITY.md`](SECURITY.md) for the alpha scope.
 
 > The server has no cryptography in it, and a test fails the build if anyone
 > adds a line. The client has all of it. That asymmetry *is* the design.
@@ -43,7 +55,7 @@ Three terminals, in this order. Every command is short on purpose.
 cd server && ./reset.sh
 #    → http://127.0.0.1:8787  (Ctrl-C to stop; ./run.sh next time keeps the data)
 
-# 2 · the app
+# 2 · the app (Flutter 3.47+; uses material_ui/cupertino_ui)
 cd apps/sycore_app
 flutter run -d linux          # or: flutter build linux --release
 #    → sign in as Ali / Sara / Mona with the demo passphrase
@@ -68,7 +80,8 @@ To verify conformance and the offline proof:
 ```bash
 cd examples && dart run demo.dart          # 8 scenes, no server, no network
 cd packages/sycore_core && dart test       # 14 tests, ~6 s
-cd server && ./.venv/bin/python -m pytest  # 10 tests, includes the zero-crypto scan
+cd packages/sycore_client && dart test     # 8 tests, in-memory server
+cd server && ./.venv/bin/python -m pytest  # 14 tests, includes the zero-crypto scan
 ```
 
 ---
@@ -134,9 +147,13 @@ The server also refuses, and records the refusal in `audit`:
 | a non-reader fetches a row | `403 forbidden` |
 | a non-owner writes a row | `403 not_owner` |
 | a stale `version` | `409 version_conflict` |
+| reusing a resource id in another project/domain | `409 id_conflict` |
+| an identifier outside `^[A-Za-z0-9_-]{1,64}$` | `422 invalid_identifier` |
 | `PLAIN` inside an `E2EE` domain | `422 data_poisoning_rejected` |
 | `JAHR` without a signature | `422 invalid_envelope` |
 | the same name with different keys | `409 key_conflict` |
+| an anonymous audit read | `401 unauthenticated` |
+| a body larger than 8 MiB | `413 payload_too_large` |
 
 ---
 
@@ -149,7 +166,7 @@ server/                         blind FastAPI server (6 endpoints, SQLite, no cr
   sycore_server/main.py         the six routes
 server/tests/test_api.py        the contract + a scan proving zero crypto
 packages/sycore_core/           crypto, envelope, vault, group, jahr (14 tests)
-packages/sycore_client/         the SDK: vault, hosn, samam, jahr, operator
+packages/sycore_client/         the SDK: vault, hosn, samam, jahr, operator (8 tests)
 apps/sycore_app/                the Flutter desktop app (five screens, en/ar)
 docs/img/                       the two screenshots above
 examples/client_demo.dart       SDK walkthrough against the live server
@@ -157,6 +174,8 @@ examples/demo.dart              the offline 8-scene proof (no server at all)
 examples/expected-output.txt    a reference run of demo.dart
 vectors/v1.json                 conformance vectors
 tools/gen_vectors.py            regenerates the vectors; CI requires a clean diff
+CHANGELOG.md                    release notes
+SECURITY.md                     alpha scope and private reporting
 DEMO.md                         presenter's script: checklist, scenes, Q&A, limits
 docs/                           design notes and the original decision log
 ```
