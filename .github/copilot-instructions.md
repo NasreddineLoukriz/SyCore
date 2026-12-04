@@ -20,7 +20,7 @@ server.
   - `sycore_server/store.py` — schema, policy, authorization.
   - `sycore_server/main.py` — the six routes.
   - `tests/test_api.py` — the contract plus a scan proving zero crypto.
-- **`packages/sycore_core/`** — crypto, envelope, vault, group, jahr (14 tests).
+- **`packages/sycore_core/`** — crypto, envelope, vault, group, jahr (29 tests).
 - **`packages/sycore_client/`** — the SDK: vault, hosn, samam, jahr, operator.
 - **`apps/sycore_app/`** — Flutter desktop app, five screens, English + Arabic.
 - **`examples/`** — `client_demo.dart` (against a live server) and `demo.dart`
