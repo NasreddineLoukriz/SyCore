@@ -100,7 +100,10 @@ belonged at the primitive, not only at the two callers.
 **Fix.** `checkId` validates every identifier in `aad`, `aadVault`,
 `jahrCanonicalWithDigest`, `seal`, `publishPublic`, `Identity.create`,
 `Identity.fromKeyPairs`, `IdentityDirectory.registerPublic`, `Group`, and
-`Vault`. `aad` also rejects unknown `kind` values and `version < 1`.
+`Vault`. `aad` also rejects a malformed `kind` (anything outside the SPEC §1
+identifier alphabet, so it cannot contain `|`) and `version < 1`. A `kind`
+outside the four wire-format values is accepted when it is a well-formed
+identifier, so an application can use the core for its own storage.
 
 **Tests.** `test/security_test.dart` → "identifiers and AAD".
 

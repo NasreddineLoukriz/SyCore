@@ -4,6 +4,14 @@ All notable changes to `sycore_client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/). Pre-1.0 releases are alpha.
 
+## 0.1.0-alpha.3 — 2026-12-04
+
+### Fixed
+
+- A local store built on `aad()` can name its own domain (`kind: 'local_vault'`)
+  again. The SDK surfaces the core's shape check instead of a fixed list, so a
+  caller is not forced to reuse a wire-format kind for non-wire storage.
+
 ## 0.1.0-alpha.2 — 2026-12-04
 
 Security hardening from the source-level audit documented in

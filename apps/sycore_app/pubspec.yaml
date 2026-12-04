@@ -1,7 +1,7 @@
 name: sycore_app
 description: SYCORE — encrypted storage you can see.
 publish_to: none
-version: 0.1.0-alpha.2
+version: 0.1.0-alpha.3
 
 environment:
   sdk: ^3.13.0

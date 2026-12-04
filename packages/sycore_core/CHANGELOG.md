@@ -4,6 +4,15 @@ All notable changes to `sycore_core` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/). Pre-1.0 releases are alpha.
 
+## 0.1.0-alpha.3 — 2026-12-04
+
+### Fixed
+
+- `aad()` validates `kind` for shape instead of membership. A custom kind such
+  as `local_vault` is accepted when it is a well-formed identifier; a kind that
+  could shift the `|`-joined fields (for example `not|a-kind`) is still rejected.
+  The AAD bytes produced for the four wire kinds are unchanged.
+
 ## 0.1.0-alpha.2 — 2026-12-04
 
 Security hardening from the source-level audit documented in

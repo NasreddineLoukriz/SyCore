@@ -75,7 +75,7 @@ Future<void> main(List<String> args) async {
       '  ${dim(L('خادم أعمى · عميل ذكي · المحرّكات = عدد اللفّات', 'blind server · smart client · engines are wrap-counts'))}');
   stdout.writeln();
   stdout.writeln(
-      '  ${dim('spec/SPEC.md §2-§8  ·  vectors/v1.json  ·  sycore_core 0.1.0-alpha.2')}');
+      '  ${dim('spec/SPEC.md §2-§8  ·  vectors/v1.json  ·  sycore_core 0.1.0-alpha.3')}');
 
   // ── identities ────────────────────────────────────────────────
   act(1, 'الهويات', 'Identities — one X25519 key + one Ed25519 key per user');

@@ -4,6 +4,28 @@ SyCore releases are cut from `main` as git tags and GitHub releases. The
 wire-format specification, the Dart packages, the blind server and the demo app
 share one version.
 
+## v0.1.0-alpha.3 — 2026-12-04 — custom AAD kinds
+
+`aad()` validated `kind` against a fixed list. That rejected a legitimate
+caller: SyStep's local AES-256-GCM vault tags its records with
+`kind: 'local_vault'`, which the core had accepted before the audit hardening.
+The rule is now shape, not membership — `kind` must be a SPEC §1 identifier, so
+it still cannot contain `|` and cannot shift the fields that follow it.
+
+No wire-format change: the four wire kinds (`resource`, `owner-wrap`,
+`recipient-wrap`, `group-wrap`) produce exactly the same AAD bytes, and the v1
+conformance vectors are unchanged.
+
+### Fixed
+
+- `aad(kind: …)` accepts any well-formed identifier, including
+  application-defined kinds such as `local_vault`, and still rejects a malformed
+  one (`not|a-kind`) with `ArgumentError`.
+
+### Versions
+
+- `sycore_core`, `sycore_client` and `sycore_app` are `0.1.0-alpha.3`.
+
 ## v0.1.0-alpha.2 — 2026-12-04 — security audit hardening
 
 A source-level audit of `sycore_core`, `sycore_client` and the blind server.

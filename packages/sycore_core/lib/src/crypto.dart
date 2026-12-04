@@ -229,6 +229,12 @@ Uint8List utf8b(String s) => Uint8List.fromList(utf8.encode(s));
 /// Every field is validated: an invalid identifier would make the `|`-joined
 /// string ambiguous, which is exactly the class of bug this function guards
 /// against.
+///
+/// `kind` is validated for shape, not against a fixed list. The wire format
+/// defines `resource`, `owner-wrap`, `recipient-wrap` and `group-wrap`, but a
+/// caller that uses the core for its own storage may name its own kind (for
+/// example a purely local vault). An identifier cannot contain `|`, so a
+/// custom kind cannot shift the fields that follow it.
 Uint8List aad({
   required String kind,
   required String projectId,
@@ -238,10 +244,7 @@ Uint8List aad({
   required int version,
   String recipientId = '',
 }) {
-  const kinds = {'resource', 'owner-wrap', 'recipient-wrap', 'group-wrap'};
-  if (!kinds.contains(kind)) {
-    throw ArgumentError.value(kind, 'kind', 'unknown AAD kind');
-  }
+  checkId('kind', kind);
   checkId('projectId', projectId);
   checkId('domain', domain);
   checkId('resourceId', resourceId);

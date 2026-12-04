@@ -212,6 +212,7 @@ including a malformed key, nonce or short ciphertext.
 ```dart
 Uint8List aad({
   required String kind,        // resource | owner-wrap | recipient-wrap | group-wrap
+                               // (any identifier is accepted for custom stores)
   required String projectId,
   required String domain,
   required String resourceId,

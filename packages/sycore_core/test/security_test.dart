@@ -63,7 +63,7 @@ void main() {
       );
       expect(
         () => aad(
-          kind: 'not-a-kind',
+          kind: 'not|a-kind',
           projectId: 'p',
           domain: 'd',
           resourceId: 'r',
@@ -71,6 +71,20 @@ void main() {
           version: 1,
         ),
         throwsArgumentError,
+      );
+      // A custom kind is allowed as long as it is an identifier: it cannot
+      // contain `|`, so it cannot shift the fields that follow it. SyStep's
+      // local vault uses `local_vault`.
+      expect(
+        aad(
+          kind: 'local_vault',
+          projectId: 'p',
+          domain: 'd',
+          resourceId: 'r',
+          ownerId: 'o',
+          version: 1,
+        ),
+        isNotEmpty,
       );
     });
 

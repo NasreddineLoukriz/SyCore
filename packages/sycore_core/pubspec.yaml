@@ -1,6 +1,6 @@
 name: sycore_core
 description: SYCORE wire format v1 — client-side envelope encryption.
-version: 0.1.0-alpha.2
+version: 0.1.0-alpha.3
 publish_to: none
 
 environment:
