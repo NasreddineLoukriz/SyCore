@@ -40,7 +40,7 @@ device ◀──open with a wrapped key──────────┘
 | **Security audit** — [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) | ✅ findings, fixes, residual risks |
 | **Presenter's script** — [`DEMO.md`](DEMO.md) | ✅ pre-flight, scene by scene, Q&A |
 
-Current tag: **`v0.1.0-alpha.1`**. See [`CHANGELOG.md`](CHANGELOG.md) for the
+Current tag: **`v0.1.0-alpha.2`**. See [`CHANGELOG.md`](CHANGELOG.md) for the
 release notes and [`SECURITY.md`](SECURITY.md) for the alpha scope.
 
 > The server has no cryptography in it, and a test fails the build if anyone

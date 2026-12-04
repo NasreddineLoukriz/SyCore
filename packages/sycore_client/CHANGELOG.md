@@ -4,6 +4,23 @@ All notable changes to `sycore_client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/). Pre-1.0 releases are alpha.
 
+## 0.1.0-alpha.2 — 2026-12-04
+
+Security hardening from the source-level audit documented in
+[`docs/SECURITY_AUDIT.md`](../docs/SECURITY_AUDIT.md). No wire-format change.
+
+### Security
+
+- Hostile or corrupted vaults are refused instead of crashing: a bad Argon2
+  parameter set is `SycoreCryptoException`, not an unbounded KDF run.
+- HOSN opens verify the sender's `epk` against the directory
+  (`sender_mismatch` / `sender_unknown`), so a writer cannot claim another id.
+- JAHR reads use `verifyPublic`; a forged signature returns `false` instead of
+  throwing.
+- `SyCore.register` writes the local vault before publishing the identity and
+  reports `registration_incomplete` when the network fails, so `login()` can
+  finish instead of leaving a stranded account.
+
 ## 0.1.0-alpha.1 — 2026-12-03
 
 First tagged alpha of the Dart SDK.

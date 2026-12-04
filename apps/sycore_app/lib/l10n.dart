@@ -72,7 +72,7 @@ const _en = <String, String>{
   'lock_vault': 'Lock vault',
   'project': 'project {id}',
   'fingerprint_short': 'key {f}',
-  'build': 'version 0.1.0-alpha.1 · wire v1',
+  'build': 'version 0.1.0-alpha.2 · wire v1',
   'refresh': 'Refresh',
   'language': 'Language',
 
@@ -320,7 +320,7 @@ const _ar = <String, String>{
   'lock_vault': 'إغلاق الخزنة',
   'project': 'المشروع {id}',
   'fingerprint_short': 'البصمة {f}',
-  'build': 'الإصدار 0.1.0-alpha.1 · الصيغة v1',
+  'build': 'الإصدار 0.1.0-alpha.2 · الصيغة v1',
   'refresh': 'تحديث',
   'language': 'اللغة',
 

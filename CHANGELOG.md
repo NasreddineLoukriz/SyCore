@@ -4,7 +4,7 @@ SyCore releases are cut from `main` as git tags and GitHub releases. The
 wire-format specification, the Dart packages, the blind server and the demo app
 share one version.
 
-## Unreleased — security audit hardening
+## v0.1.0-alpha.2 — 2026-12-04 — security audit hardening
 
 A source-level audit of `sycore_core`, `sycore_client` and the blind server.
 Findings, evidence and residual risks are in
@@ -65,6 +65,11 @@ Findings, evidence and residual risks are in
 - `apps/sycore_app`: `flutter analyze` clean, 5 tests.
 - `examples`: `dart analyze` clean; `demo.dart` exits 0 with 23 checks;
   `client_demo.dart` completes against a live server.
+
+### Versions
+
+- `sycore_core`, `sycore_client` and `sycore_app` are `0.1.0-alpha.2`.
+- Wire format unchanged: v1, same conformance vectors.
 
 ## v0.1.0-alpha.1 — 2026-12-03
 

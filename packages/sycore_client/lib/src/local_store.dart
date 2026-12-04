@@ -20,6 +20,10 @@ abstract interface class VaultStore {
 
 /// JSON files under `~/.sycore/<namespace>/<key>.json`.
 ///
+/// Not available on the web: there is no file system and no `HOME` there.
+/// Browser builds must pass `MemoryVaultStore` (or a host-provided store) to
+/// `SyCore` instead of the default.
+///
 /// Prototype-grade: the raw file holds the *wrapped* key material only. An
 /// attacker with the file still needs the password, and Argon2id makes guessing
 /// expensive. A shipping app would put this in the OS keychain.
